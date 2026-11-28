@@ -21,8 +21,93 @@ Download the latest `HNAUnlocker-version-win-x64-Setup.exe` from [GitHub Release
 
 - **Frame rate & camera**: 10–480 FPS cap, FOV delta, and anti-fade (prevents character dithering at low camera angles and close distances), resolved dynamically without hardcoded version offsets.
 - **Mobile UI (disabled)**: Launch support is retained for future game builds, with the UI toggle disabled while the `0.75.x` PC beta lacks `CloudGame` / `CloudInput`.
-- **Command line & desktop shortcuts**: Start the tool with options such as `HNAUnlocker.exe --launch --fps 144 --anti-fade on`. Values apply to that run only and never change saved settings; `--help` lists every option, and anything after `--` is passed to `NexusAnima.exe` when the tool launches it. If the tool is already open, the options are handed to that window. **Create desktop shortcut** on Home saves the current frame rate, FOV and anti-fade as a shortcut and skips it if an identical one exists; each shortcut launch asks for administrator permission.
+- **Command line & desktop shortcuts**: Start the tool with options such as `HNAUnlocker.exe --launch --fps 144 --anti-fade on`. Values apply to that run only and never change saved settings; `--help` lists every option, and anything after `--` is passed to `NexusAnima.exe` when the tool launches it. If the tool is already open, the options are handed to that window. **Create desktop shortcut** on Home saves the current frame rate, FOV and anti-fade as a shortcut and skips it if an identical one exists; each shortcut launch asks for administrator permission. Launchers can also run it headless and read a status file; see [Command line](#command-line).
 - **Updates & diagnostics**: Built-in update checks via GitHub Releases; export a sanitized TXT diagnostic report (without paths or PIDs) from **Activity log** or error notices when filing [GitHub Issues](https://github.com/Schrodingers-Neko/HNAUnlocker/issues) (see [SECURITY.md](SECURITY.md) for security reports).
+
+## Command line
+
+All options are case-insensitive and accept `--name value` or `--name=value`. An invalid command line is rejected as a whole: in window mode the window shows why, and in machine mode (`--headless`, `--stop`, `--version`, `--capabilities`) the reason goes to stderr with exit code 2. Values apply to the current run only and are never saved. Text on stdout and stderr is UTF-8, and child processes such as the game never inherit those handles, so a caller reading them sees end-of-file when HNAUnlocker exits.
+
+| Option | Since | Effect |
+|---|---|---|
+| `--launch` | 0.3.0 | Launch the game and unlock it (connects if it is already running) |
+| `--attach` | 0.3.0 | Connect to a running game |
+| `--fps <10–480>` | 0.3.0 | Frame rate cap |
+| `--fov <-60–60>` | 0.3.0 | FOV adjustment in degrees (decimals and exponents such as `1e-05` accepted) |
+| `--anti-fade on\|off` | 0.3.0 | Prevent character fading |
+| `--exit-with-game on\|off` | 0.3.0 | Close the tool when the game exits |
+| `--game <path>` | 0.3.0 | Full path to the `NexusAnima.exe` to use |
+| `--minimized` | 0.3.0 | Start in the tray (no effect with `--headless`) |
+| `--help` | 0.3.0 | Show the options in a window |
+| `-- <args>` | 0.3.0 | Everything after `--` is passed to `NexusAnima.exe` when the tool launches it |
+| `--version` | 0.4.0 | Print the version (e.g. `0.4.0`) to stdout and exit; must be alone |
+| `--capabilities` | 0.4.0 | Print supported options, formats and exit codes as JSON and exit; must be alone |
+| `--headless` | 0.4.0 | No window or tray icon; needs `--launch` or `--attach`; exits when the game exits |
+| `--status-file <path>` | 0.4.0 | With `--headless`: keep a JSON status file up to date (full path) |
+| `--timeout <10–3600>` | 0.4.0 | With `--headless`: seconds from start until the frame-rate cap must be applied (default 180) |
+| `--stop` | 0.4.0 | Stop the running session, restore the game and close that instance; must be alone |
+
+`--version` and `--capabilities` never need administrator rights, never start the UI and never touch the game or the settings. Everything else needs an elevated process: window mode shows a UAC prompt when started unelevated, while machine mode never prompts and exits with code 8 instead.
+
+### Running instance
+
+Only one HNAUnlocker runs per Windows session (mutex `HNAUnlocker`). A second invocation hands its command line to the running instance over a named pipe that only elevated processes can open, waits for the answer and exits with that instance's result:
+
+- **Window instance:** values are applied as if changed in the window; `--launch`/`--attach` start a session unless one is already running (then exit 7); `--stop` restores and closes the window (exit 0, or 5 if restoration failed); `--headless` is refused with exit 7.
+- **Headless instance:** only `--fps`, `--fov`, `--anti-fade` (applied live, exit 0) and `--stop` (restores, then the headless process exits; the caller gets 0 or 5) are accepted; anything else is refused with exit 7.
+- `--stop` with nothing running exits 9.
+
+### Headless mode
+
+`HNAUnlocker.exe --headless --launch --game <path> --fps 144 --status-file C:\…\status.json --timeout 180 [-- <game args>]`
+
+The process launches (or, with `--attach`, connects to an already running game; several running clients need `--game`), applies the patches and stays until the game exits. Every wait is bounded: if the frame-rate cap is not applied within `--timeout` seconds the session is stopped and the process exits with code 4; restoration after a stop, timeout or failure gets at most 30 seconds before the process exits with code 5. Success (exit 0) is only reported when the frame-rate cap was applied. FOV and anti-fade are reported per feature in the status file; a feature that is unavailable for this game build does not stop the session. Killing the process skips restoration, so end sessions with `--stop`.
+
+### Status file (format 1)
+
+Written atomically (a temporary file in the same folder is renamed over the old one) whenever something changes, and a final time with `"final": true` before the process exits. It is not deleted.
+
+```json
+{
+  "format": 1,
+  "app": "HNAUnlocker",
+  "version": "0.4.0",
+  "pid": 1234,
+  "sequence": 7,
+  "updated": "2026-11-28T08:00:00.000Z",
+  "state": "applied",
+  "final": false,
+  "exitCode": null,
+  "gamePid": 5678,
+  "fps": { "requested": 144, "applied": 144 },
+  "fov": { "requested": 5, "applied": 5, "status": "active", "error": null },
+  "antiFade": { "requested": true, "applied": true, "status": "active", "error": null },
+  "error": null,
+  "message": "…"
+}
+```
+
+- `state`: `starting`, `waiting-for-game`, `attached` (game opened, waiting for it to load), `applied`, `stopping`, `stopped`, `game-exited` or `error`.
+- `fov.status` / `antiFade.status`: `off`, `pending`, `active` or `unavailable` (then `error` explains why). `applied` is `null` while the value is not confirmed.
+- `error`: `null`, or `{ "code": "<error code>", "message": "<localized text>" }`, where the code is an exit-code name or the finer `attach-failed` / `restore-incomplete`.
+- `exitCode`: set in the final snapshot only. `sequence` increases with every write.
+
+### Exit codes
+
+These values are stable; new codes are only ever added.
+
+| Code | Name | Meaning |
+|---|---|---|
+| 0 | `ok` | Success (or the window closed normally) |
+| 1 | `internal-error` | Unexpected error |
+| 2 | `bad-arguments` | Invalid command line |
+| 3 | `game-not-found` | Game path missing or invalid, no running game to attach to, or the game could not be started |
+| 4 | `timeout` | The game did not appear or load in time |
+| 5 | `patch-failed` | Attaching, patching or restoring failed |
+| 6 | `unsupported-game` | The frame-rate cap could not be located in this game build |
+| 7 | `refused` | The running instance refused or did not answer the forwarded command |
+| 8 | `not-elevated` | Administrator rights are required |
+| 9 | `not-running` | `--stop` with no running instance |
 
 ## Development
 

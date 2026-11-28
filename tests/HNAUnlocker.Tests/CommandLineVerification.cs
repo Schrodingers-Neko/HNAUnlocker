@@ -10,6 +10,7 @@ internal static class CommandLineVerification
         VerifyRejections(check);
         VerifyRoundTrip(check);
         VerifyQuoting(check);
+        VerifyMachineOptions(check);
         VerifyLocalization(check);
     }
 
@@ -61,7 +62,7 @@ internal static class CommandLineVerification
             (new[] { "--fps", "abc" }, "Cli.InvalidFps", "a non-numeric FPS"),
             (new[] { "--fov", "61" }, "Cli.InvalidFov", "an FOV above 60"),
             (new[] { "--fov", "NaN" }, "Cli.InvalidFov", "a NaN FOV"),
-            (new[] { "--fov", "1e1" }, "Cli.InvalidFov", "an exponent FOV"),
+            (new[] { "--fov", "1e5" }, "Cli.InvalidFov", "an exponent FOV out of range"),
             (new[] { "--fov", "1,5" }, "Cli.InvalidFov", "a culture-specific decimal comma"),
             (new[] { "--anti-fade", "maybe" }, "Cli.InvalidSwitch", "an unknown switch value"),
             (new[] { "--launch=yes" }, "Cli.UnexpectedValue", "a value on a flag"),
@@ -109,6 +110,63 @@ internal static class CommandLineVerification
         check(preset.Action == CommandLineAction.Launch && preset.Fps == 480 && preset.Fov == -60
             && preset.AntiFade == true && preset.GamePath == null && preset.ExitWithGame == null && !preset.Minimized,
             "shortcut presets clamp values and only describe launch, frame rate, FOV and anti-fade");
+    }
+
+    private static void VerifyMachineOptions(Action<bool, string> check)
+    {
+        // The exact command line Nanafey Assistant builds against 0.3.0 must keep parsing.
+        var nanafey = Parse("--launch", "--game", Game, "--fps", "120", "--fov", "0", "--anti-fade", "on",
+            "--exit-with-game", "on", "--minimized", "--", "-popupwindow");
+        check(nanafey != null && nanafey.Action == CommandLineAction.Launch && nanafey.Fps == 120 && nanafey.Fov == 0
+            && nanafey.AntiFade == true && nanafey.ExitWithGame == true && nanafey.Minimized && !nanafey.IsMachineMode
+            && nanafey.GameArguments.SequenceEqual(new[] { "-popupwindow" }),
+            "the 0.3.0 launcher command line still parses into window mode");
+        check(Parse("--fov", "1e-05")?.Fov == 0 && Parse("--fov", "-2.5E1")?.Fov == -25,
+            "FOV accepts exponent notation that launchers produce for small numbers");
+
+        var headless = Parse("--headless", "--launch", "--game", Game, "--fps", "90", "--status-file", @"C:\Temp\hna status.json",
+            "--timeout", "60", "--exit-with-game", "on", "--minimized");
+        check(headless != null && headless.Headless && headless.IsMachineMode && headless.StatusFile == @"C:\Temp\hna status.json"
+            && headless.TimeoutSeconds == 60 && headless.EffectiveTimeoutSeconds == 60,
+            "headless options parse with a status file and timeout");
+        check(Parse("--headless", "--attach")?.EffectiveTimeoutSeconds == CommandLineOptions.DefaultTimeoutSeconds,
+            "headless uses the default timeout when none is given");
+        check(Parse("--version")?.PrintVersion == true && Parse("--capabilities")?.PrintCapabilities == true
+            && Parse("--stop")?.Stop == true && Parse("--stop").IsMachineMode,
+            "--version, --capabilities and --stop parse on their own");
+        check(Parse("--fps", "90", "--anti-fade", "off").IsValueChangeOnly && !Parse("--launch", "--fps", "90").IsValueChangeOnly
+            && !Parse("--stop").IsValueChangeOnly && !Parse("--fps", "90", "--minimized").IsValueChangeOnly,
+            "value-only forwards are recognised");
+
+        foreach (var sample in new (string[] Args, string Key, string Name)[]
+        {
+            (new[] { "--headless" }, "Cli.HeadlessNeedsAction", "headless without an action"),
+            (new[] { "--status-file", @"C:\s.json", "--launch" }, "Cli.NeedsHeadless", "a status file without headless"),
+            (new[] { "--timeout", "60", "--launch" }, "Cli.NeedsHeadless", "a timeout without headless"),
+            (new[] { "--headless", "--launch", "--timeout", "9" }, "Cli.InvalidTimeout", "a timeout below 10 seconds"),
+            (new[] { "--headless", "--launch", "--timeout", "3601" }, "Cli.InvalidTimeout", "a timeout above an hour"),
+            (new[] { "--headless", "--launch", "--timeout", "1.5" }, "Cli.InvalidTimeout", "a fractional timeout"),
+            (new[] { "--headless", "--launch", "--status-file", "status.json" }, "Cli.InvalidStatusFile", "a relative status file"),
+            (new[] { "--headless", "--launch", "--status-file", @"C:\Temp\" }, "Cli.InvalidStatusFile", "a status folder"),
+            (new[] { "--headless", "--launch", "--exit-with-game", "off" }, "Cli.HeadlessExitsWithGame", "headless staying after the game"),
+            (new[] { "--headless", "--launch", "--help" }, "Cli.OptionMustBeAlone", "help in headless mode"),
+            (new[] { "--version", "--fps", "60" }, "Cli.OptionMustBeAlone", "--version with other options"),
+            (new[] { "--capabilities", "--", "x" }, "Cli.OptionMustBeAlone", "--capabilities with game arguments"),
+            (new[] { "--stop", "--fps", "60" }, "Cli.OptionMustBeAlone", "--stop with values"),
+            (new[] { "--headless", "--launch", "--headless" }, "Cli.DuplicateOption", "a repeated --headless"),
+            (new[] { "--headless", "--launch", "--verbose" }, "Cli.UnknownOption", "an unknown option in headless mode"),
+        })
+            check(ErrorKey(sample.Args) == sample.Key, $"command line rejects {sample.Name}");
+
+        check(CommandLineOptions.LooksLikeMachineMode(new[] { "--bogus", "--headless" })
+            && CommandLineOptions.LooksLikeMachineMode(new[] { "--status-file=x" })
+            && CommandLineOptions.LooksLikeMachineMode(new[] { "--VERSION", "x" })
+            && !CommandLineOptions.LooksLikeMachineMode(new[] { "--bogus", "--launch" })
+            && !CommandLineOptions.LooksLikeMachineMode(new[] { "--launch", "--", "--headless" }),
+            "an invalid command line that asks for machine mode is recognised so it fails with exit code 2");
+
+        var again = Parse(headless.ToArguments().ToArray());
+        check(again != null && headless.IsEquivalentTo(again), "headless options round-trip through their canonical form");
     }
 
     private static void VerifyQuoting(Action<bool, string> check)

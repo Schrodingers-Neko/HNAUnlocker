@@ -141,54 +141,118 @@ namespace HNAUnlocker
             finally { _applyingCommandLine = false; }
         }
 
-        private async Task RunCommandLineActionAsync(CommandLineAction action)
+        /// <summary>Starts or connects; returns the exit code reported to a forwarding caller.</summary>
+        private async Task<int> RunCommandLineActionAsync(CommandLineAction action)
         {
-            if (_closed || _closePending || action == CommandLineAction.None) return;
+            if (_closed || _closePending) return ExitCodes.Refused;
+            if (action == CommandLineAction.None) return ExitCodes.Ok;
             if (_session?.IsRunning == true || !CanChangeGameClient)
             {
                 Log(L10n.T("Cli.LogActionIgnored"));
-                return;
+                return ExitCodes.Refused;
             }
-            if (action == CommandLineAction.Attach)
-            {
-                await AttachToRunningGameAsync();
-                return;
-            }
+            if (action == CommandLineAction.Attach) return await AttachToRunningGameAsync();
             if (!IsValidGamePath(_config.ProcessPath))
             {
                 Log(L10n.T("Ui.LogInvalidGamePath"));
-                return;
+                return ExitCodes.GameNotFound;
             }
             Log(L10n.T("Ui.LogStartingGame"));
             LaunchSession(0, launchIfMissing: true);
+            return ExitCodes.Ok;
         }
 
-        /// <summary>Called on the tray window's thread when a second copy forwards its arguments.</summary>
+        /// <summary>Called on the tray window's thread when an older-style WM_COPYDATA forward arrives.</summary>
         private void OnForwardedCommandLine(string[] args) =>
             DispatcherQueue.TryEnqueue(() => _ = HandleForwardedCommandLineAsync(args));
 
-        private async Task HandleForwardedCommandLineAsync(string[] args)
+        private async Task<ControlReply> HandleForwardedCommandLineAsync(string[] args)
         {
-            if (_closed || _closePending) return;
+            if (_closed || _closePending) return new ControlReply(ExitCodes.Refused, L10n.T("Cli.Forward.Closing"));
             if (!CommandLineOptions.TryParse(args, out var options, out var error))
             {
                 ShowCommandLineError(error);
-                return;
+                return new ControlReply(ExitCodes.BadArguments, error.Message, ShowWindow: true);
             }
             Log(L10n.T("Cli.LogForwarded", CommandLineOptions.Join(args)));
+            if (options.Stop) return await StopFromCommandLineAsync();
+            if (options.Headless)
+            {
+                Log(L10n.T("Cli.Forward.WindowRunning"));
+                return new ControlReply(ExitCodes.Refused, L10n.T("Cli.Forward.WindowRunning"), ShowWindow: true);
+            }
             if (options.ShowHelp)
             {
                 await ShowCommandLineHelpAsync();
-                return;
+                return new ControlReply(ExitCodes.Ok, ShowWindow: true);
             }
             ApplyCommandLineValues(options, startup: false);
             RefreshPresentation();
+            int code = ExitCodes.Ok;
             if (options.Action != CommandLineAction.None)
             {
-                if (!_startupComplete) Log(L10n.T("Cli.LogActionIgnored"));
-                else await RunCommandLineActionAsync(options.Action);
+                if (!_startupComplete)
+                {
+                    Log(L10n.T("Cli.LogActionIgnored"));
+                    code = ExitCodes.Refused;
+                }
+                else code = await RunCommandLineActionAsync(options.Action);
             }
             if (options.Minimized) HideToTray(force: true);
+            string message = code == ExitCodes.Ok ? null
+                : code == ExitCodes.Refused ? L10n.T("Cli.LogActionIgnored") : L10n.T("Ui.LogInvalidGamePath");
+            return new ControlReply(code, message, ShowWindow: !options.Minimized);
+        }
+
+        // ------------------------------------------------------------------ control channel
+        private ControlServer _controlServer;
+        private readonly List<TaskCompletionSource<ControlReply>> _stopReplies = new();
+
+        private void StartControlServer()
+        {
+            try
+            {
+                _controlServer = new ControlServer(ControlChannel.DefaultPipeName, OnControlRequest);
+                _controlServer.Start();
+            }
+            catch (Exception ex) { App.WriteLog("Control channel", ex); }
+        }
+
+        /// <summary>Runs on the pipe thread: hand the request to the UI thread and wait for its answer.</summary>
+        private Task<ControlReply> OnControlRequest(string[] args)
+        {
+            var reply = new TaskCompletionSource<ControlReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+            bool queued = !_closed && DispatcherQueue.TryEnqueue(async () =>
+            {
+                try { reply.TrySetResult(await HandleForwardedCommandLineAsync(args)); }
+                catch (Exception ex)
+                {
+                    App.WriteLog("Forwarded command", ex);
+                    reply.TrySetResult(new ControlReply(ExitCodes.InternalError, ex.Message));
+                }
+            });
+            if (!queued) reply.TrySetResult(new ControlReply(ExitCodes.Refused, L10n.T("Cli.Forward.Closing")));
+            return reply.Task;
+        }
+
+        /// <summary>--stop: restore everything and close; answered once restoration finished.</summary>
+        private Task<ControlReply> StopFromCommandLineAsync()
+        {
+            var reply = new TaskCompletionSource<ControlReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (_closeCompleted)
+            {
+                reply.TrySetResult(new ControlReply(ExitCodes.Ok, L10n.T("Cli.Headless.Stopped")));
+                return reply.Task;
+            }
+            _stopReplies.Add(reply);
+            if (!_closePending) BeginCloseAsync();
+            return reply.Task;
+        }
+
+        private void CompleteStopReplies(ControlReply result)
+        {
+            foreach (var reply in _stopReplies) reply.TrySetResult(result);
+            _stopReplies.Clear();
         }
 
         // ------------------------------------------------------------------ feedback

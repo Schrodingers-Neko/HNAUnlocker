@@ -17,13 +17,13 @@ namespace HNAUnlocker.Core
             cancellationToken.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(config.ProcessPath) || !File.Exists(config.ProcessPath)
                 || !Path.GetFileName(config.ProcessPath).Equals("NexusAnima.exe", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException(L10n.T("Runtime.Launcher.InvalidPath"));
+                throw new SessionFailureException(SessionFailure.GameNotFound, L10n.T("Runtime.Launcher.InvalidPath"));
             string compatibility = Environment.GetEnvironmentVariable("__COMPAT_LAYER") ?? "";
             if (compatibility.Contains("RunAsInvoker", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException(L10n.T("Runtime.Launcher.RunAsInvoker"));
+                throw new SessionFailureException(SessionFailure.NotElevated, L10n.T("Runtime.Launcher.RunAsInvoker"));
             using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
             if (!new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator))
-                throw new InvalidOperationException(L10n.T("Runtime.Launcher.AdminRequired"));
+                throw new SessionFailureException(SessionFailure.NotElevated, L10n.T("Runtime.Launcher.AdminRequired"));
             string[] extra = config.GameArguments ?? Array.Empty<string>();
             if (config.UseMobileUI)
             {
@@ -41,7 +41,7 @@ namespace HNAUnlocker.Core
             foreach (string argument in extra) start.ArgumentList.Add(argument);
             if (extra.Length > 0) log?.Invoke(L10n.T("Runtime.Launcher.GameArguments", CommandLineOptions.Join(extra)));
             cancellationToken.ThrowIfCancellationRequested();
-            using var process = Process.Start(start) ?? throw new InvalidOperationException(L10n.T("Runtime.Launcher.StartFailed"));
+            using var process = Process.Start(start) ?? throw new SessionFailureException(SessionFailure.GameNotFound, L10n.T("Runtime.Launcher.StartFailed"));
             return checked((uint)process.Id);
         }
     }

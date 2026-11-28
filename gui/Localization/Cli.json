@@ -132,10 +132,10 @@
     "ko-KR": "명령줄 옵션"
   },
   "Cli.HelpText": {
-    "zh-CN": "用法：HNAUnlocker.exe [选项] [-- 游戏参数]\n\n  --launch                 启动游戏并解锁（游戏已运行时直接连接）\n  --attach                 连接到正在运行的游戏\n  --fps <10-480>           帧率上限\n  --fov <-60-60>           视野调整（度）\n  --anti-fade on|off       防止角色淡出\n  --game <路径>            要使用的 NexusAnima.exe 完整路径\n  --minimized              启动时最小化到系统托盘\n  --exit-with-game on|off  游戏退出时关闭工具\n  --help                   显示此帮助\n  -- <参数>                -- 之后的所有内容会在工具启动游戏时传给 NexusAnima.exe\n\n这些值仅对本次运行有效，不会更改已保存的设置。\n示例：HNAUnlocker.exe --launch --fps 144 --anti-fade on",
-    "en-US": "Usage: HNAUnlocker.exe [options] [-- game arguments]\n\n  --launch                 Launch the game and unlock it (connects if it is already running)\n  --attach                 Connect to a running game\n  --fps <10-480>           Frame rate cap\n  --fov <-60-60>           FOV adjustment in degrees\n  --anti-fade on|off       Prevent character fading\n  --game <path>            Full path to NexusAnima.exe to use\n  --minimized              Start in the system tray\n  --exit-with-game on|off  Close the tool when the game exits\n  --help                   Show this help\n  -- <arguments>           Everything after -- is passed to NexusAnima.exe when the tool launches it\n\nValues apply to this run only and do not change your saved settings.\nExample: HNAUnlocker.exe --launch --fps 144 --anti-fade on",
-    "ja-JP": "使い方：HNAUnlocker.exe [オプション] [-- ゲーム引数]\n\n  --launch                 ゲームを起動して解除する（起動中なら接続）\n  --attach                 起動中のゲームに接続する\n  --fps <10-480>           フレームレート上限\n  --fov <-60-60>           視野角の調整（度）\n  --anti-fade on|off       キャラクターのフェードを防ぐ\n  --game <パス>            使用する NexusAnima.exe のフルパス\n  --minimized              システムトレイで起動する\n  --exit-with-game on|off  ゲーム終了時にツールを閉じる\n  --help                   このヘルプを表示する\n  -- <引数>                -- 以降はツールがゲームを起動するときに NexusAnima.exe へ渡される\n\n値は今回の実行にのみ適用され、保存された設定は変わりません。\n例：HNAUnlocker.exe --launch --fps 144 --anti-fade on",
-    "ko-KR": "사용법: HNAUnlocker.exe [옵션] [-- 게임 인수]\n\n  --launch                 게임을 실행하고 제한 해제 (이미 실행 중이면 연결)\n  --attach                 실행 중인 게임에 연결\n  --fps <10-480>           프레임 제한\n  --fov <-60-60>           시야각 조정(도)\n  --anti-fade on|off       캐릭터 페이드 방지\n  --game <경로>            사용할 NexusAnima.exe 전체 경로\n  --minimized              시스템 트레이에서 시작\n  --exit-with-game on|off  게임 종료 시 도구 닫기\n  --help                   이 도움말 표시\n  -- <인수>                -- 뒤의 모든 내용은 도구가 게임을 실행할 때 NexusAnima.exe에 전달됨\n\n값은 이번 실행에만 적용되며 저장된 설정은 바뀌지 않습니다.\n예: HNAUnlocker.exe --launch --fps 144 --anti-fade on"
+    "zh-CN": "用法：HNAUnlocker.exe [选项] [-- 游戏参数]\n\n  --launch                 启动游戏并解锁（游戏已运行时直接连接）\n  --attach                 连接到正在运行的游戏\n  --fps <10-480>           帧率上限\n  --fov <-60-60>           视野调整（度）\n  --anti-fade on|off       防止角色淡出\n  --game <路径>            要使用的 NexusAnima.exe 完整路径\n  --minimized              启动时最小化到系统托盘\n  --exit-with-game on|off  游戏退出时关闭工具\n  --help                   显示此帮助\n  -- <参数>                -- 之后的所有内容会在工具启动游戏时传给 NexusAnima.exe\n\n供启动器和脚本使用：\n  --version                输出版本号后退出\n  --capabilities           以 JSON 输出支持的选项后退出\n  --headless               不显示窗口和托盘图标；需配合 --launch 或 --attach，游戏退出时结束\n  --status-file <路径>     与 --headless 一起使用：持续更新 JSON 状态文件\n  --timeout <10-3600>      与 --headless 一起使用：等待游戏完成修改的秒数（默认 180）\n  --stop                   停止正在运行的会话，还原游戏并关闭工具\n\n这些值仅对本次运行有效，不会更改已保存的设置。\n示例：HNAUnlocker.exe --launch --fps 144 --anti-fade on",
+    "en-US": "Usage: HNAUnlocker.exe [options] [-- game arguments]\n\n  --launch                 Launch the game and unlock it (connects if it is already running)\n  --attach                 Connect to a running game\n  --fps <10-480>           Frame rate cap\n  --fov <-60-60>           FOV adjustment in degrees\n  --anti-fade on|off       Prevent character fading\n  --game <path>            Full path to NexusAnima.exe to use\n  --minimized              Start in the system tray\n  --exit-with-game on|off  Close the tool when the game exits\n  --help                   Show this help\n  -- <arguments>           Everything after -- is passed to NexusAnima.exe when the tool launches it\n\nFor launchers and scripts:\n  --version                Print the version and exit\n  --capabilities           Print supported options as JSON and exit\n  --headless               No window or tray icon; needs --launch or --attach and exits when the game exits\n  --status-file <path>     With --headless: keep a JSON status file up to date\n  --timeout <10-3600>      With --headless: seconds to wait for the game to be patched (default 180)\n  --stop                   Stop the running session, restore the game and close the tool\n\nValues apply to this run only and do not change your saved settings.\nExample: HNAUnlocker.exe --launch --fps 144 --anti-fade on",
+    "ja-JP": "使い方：HNAUnlocker.exe [オプション] [-- ゲーム引数]\n\n  --launch                 ゲームを起動して解除する（起動中なら接続）\n  --attach                 起動中のゲームに接続する\n  --fps <10-480>           フレームレート上限\n  --fov <-60-60>           視野角の調整（度）\n  --anti-fade on|off       キャラクターのフェードを防ぐ\n  --game <パス>            使用する NexusAnima.exe のフルパス\n  --minimized              システムトレイで起動する\n  --exit-with-game on|off  ゲーム終了時にツールを閉じる\n  --help                   このヘルプを表示する\n  -- <引数>                -- 以降はツールがゲームを起動するときに NexusAnima.exe へ渡される\n\nランチャーやスクリプト向け：\n  --version                バージョンを出力して終了する\n  --capabilities           対応オプションを JSON で出力して終了する\n  --headless               ウィンドウとトレイアイコンなし。--launch か --attach が必要で、ゲーム終了時に終了する\n  --status-file <パス>     --headless と併用：JSON の状態ファイルを更新し続ける\n  --timeout <10-3600>      --headless と併用：ゲームへの適用を待つ秒数（既定 180）\n  --stop                   実行中のセッションを停止し、ゲームを元に戻してツールを閉じる\n\n値は今回の実行にのみ適用され、保存された設定は変わりません。\n例：HNAUnlocker.exe --launch --fps 144 --anti-fade on",
+    "ko-KR": "사용법: HNAUnlocker.exe [옵션] [-- 게임 인수]\n\n  --launch                 게임을 실행하고 제한 해제 (이미 실행 중이면 연결)\n  --attach                 실행 중인 게임에 연결\n  --fps <10-480>           프레임 제한\n  --fov <-60-60>           시야각 조정(도)\n  --anti-fade on|off       캐릭터 페이드 방지\n  --game <경로>            사용할 NexusAnima.exe 전체 경로\n  --minimized              시스템 트레이에서 시작\n  --exit-with-game on|off  게임 종료 시 도구 닫기\n  --help                   이 도움말 표시\n  -- <인수>                -- 뒤의 모든 내용은 도구가 게임을 실행할 때 NexusAnima.exe에 전달됨\n\n런처 및 스크립트용:\n  --version                버전을 출력하고 종료\n  --capabilities           지원 옵션을 JSON으로 출력하고 종료\n  --headless               창과 트레이 아이콘 없음. --launch 또는 --attach가 필요하며 게임 종료 시 종료\n  --status-file <경로>     --headless와 함께: JSON 상태 파일을 계속 갱신\n  --timeout <10-3600>      --headless와 함께: 게임 적용을 기다리는 시간(초, 기본 180)\n  --stop                   실행 중인 세션을 중지하고 게임을 복원한 뒤 도구 닫기\n\n값은 이번 실행에만 적용되며 저장된 설정은 바뀌지 않습니다.\n예: HNAUnlocker.exe --launch --fps 144 --anti-fade on"
   },
   "Cli.Close": {
     "zh-CN": "关闭",
@@ -232,5 +232,185 @@
     "en-US": "The game was not started by this tool, so the extra game arguments were not used.",
     "ja-JP": "ゲームはこのツールから起動されていないため、追加のゲーム引数は使用されませんでした。",
     "ko-KR": "게임이 이 도구로 실행되지 않아 추가 게임 인수가 사용되지 않았습니다."
+  },
+  "Cli.OptionMustBeAlone": {
+    "zh-CN": "{0} 必须单独使用。",
+    "en-US": "{0} must be used on its own.",
+    "ja-JP": "{0} は単独で使用してください。",
+    "ko-KR": "{0}은(는) 단독으로 사용해야 합니다."
+  },
+  "Cli.NeedsHeadless": {
+    "zh-CN": "{0} 只能与 --headless 一起使用。",
+    "en-US": "{0} can only be used with --headless.",
+    "ja-JP": "{0} は --headless と一緒にのみ使用できます。",
+    "ko-KR": "{0}은(는) --headless와 함께만 사용할 수 있습니다."
+  },
+  "Cli.HeadlessNeedsAction": {
+    "zh-CN": "--headless 需要配合 --launch 或 --attach。",
+    "en-US": "--headless needs --launch or --attach.",
+    "ja-JP": "--headless には --launch または --attach が必要です。",
+    "ko-KR": "--headless에는 --launch 또는 --attach가 필요합니다."
+  },
+  "Cli.HeadlessExitsWithGame": {
+    "zh-CN": "--headless 总是在游戏退出时结束，不能与 --exit-with-game off 一起使用。",
+    "en-US": "--headless always exits with the game and cannot be used with --exit-with-game off.",
+    "ja-JP": "--headless は常にゲーム終了時に終了するため、--exit-with-game off とは併用できません。",
+    "ko-KR": "--headless는 항상 게임과 함께 종료되므로 --exit-with-game off와 함께 사용할 수 없습니다."
+  },
+  "Cli.InvalidStatusFile": {
+    "zh-CN": "--status-file 必须是文件的完整路径：{0}",
+    "en-US": "--status-file must be a full path to a file: {0}",
+    "ja-JP": "--status-file にはファイルのフルパスを指定してください：{0}",
+    "ko-KR": "--status-file에는 파일의 전체 경로를 지정하세요: {0}"
+  },
+  "Cli.InvalidTimeout": {
+    "zh-CN": "--timeout 必须是 10 到 3600 之间的整数秒数，而不是 {0}。",
+    "en-US": "--timeout must be a whole number of seconds from 10 to 3600, not {0}.",
+    "ja-JP": "--timeout には 10～3600 の整数（秒）を指定してください（指定値：{0}）。",
+    "ko-KR": "--timeout은 10~3600 사이의 정수(초)여야 합니다(입력값: {0})."
+  },
+  "Cli.NotElevated": {
+    "zh-CN": "需要以管理员身份运行。请从已提升权限的进程启动。",
+    "en-US": "Administrator rights are required. Start it from an elevated process.",
+    "ja-JP": "管理者権限が必要です。昇格したプロセスから起動してください。",
+    "ko-KR": "관리자 권한이 필요합니다. 관리자 권한으로 실행된 프로세스에서 시작하세요."
+  },
+  "Cli.ElevationFailed": {
+    "zh-CN": "无法获得管理员权限，HNAUnlocker 无法修改游戏。",
+    "en-US": "HNAUnlocker could not get administrator rights, so it cannot change the game.",
+    "ja-JP": "管理者権限を取得できなかったため、HNAUnlocker はゲームを変更できません。",
+    "ko-KR": "관리자 권한을 얻지 못해 HNAUnlocker가 게임을 변경할 수 없습니다."
+  },
+  "Cli.NothingToStop": {
+    "zh-CN": "没有正在运行的 HNAUnlocker 可以停止。",
+    "en-US": "No running HNAUnlocker to stop.",
+    "ja-JP": "停止する HNAUnlocker は実行されていません。",
+    "ko-KR": "중지할 HNAUnlocker가 실행 중이 아닙니다."
+  },
+  "Cli.LogHeadlessStart": {
+    "zh-CN": "HNAUnlocker {0} 以无界面模式启动：{1}",
+    "en-US": "HNAUnlocker {0} starting headless: {1}",
+    "ja-JP": "HNAUnlocker {0} をヘッドレスで起動します：{1}",
+    "ko-KR": "HNAUnlocker {0} 헤드리스 시작: {1}"
+  },
+  "Cli.Forward.NotElevated": {
+    "zh-CN": "正在运行的 HNAUnlocker 以管理员身份运行，请从已提升权限的进程发送命令。",
+    "en-US": "The running HNAUnlocker runs as administrator; send commands from an elevated process.",
+    "ja-JP": "実行中の HNAUnlocker は管理者として動作しています。昇格したプロセスからコマンドを送ってください。",
+    "ko-KR": "실행 중인 HNAUnlocker는 관리자 권한으로 실행 중입니다. 관리자 권한 프로세스에서 명령을 보내세요."
+  },
+  "Cli.Forward.Untrusted": {
+    "zh-CN": "控制通道不属于此 HNAUnlocker，已拒绝发送命令。",
+    "en-US": "The control channel does not belong to this HNAUnlocker, so the command was not sent.",
+    "ja-JP": "制御チャネルがこの HNAUnlocker のものではないため、コマンドを送信しませんでした。",
+    "ko-KR": "제어 채널이 이 HNAUnlocker의 것이 아니어서 명령을 보내지 않았습니다."
+  },
+  "Cli.Forward.NoAnswer": {
+    "zh-CN": "正在运行的 HNAUnlocker 未在 {0} 秒内响应。",
+    "en-US": "The running HNAUnlocker did not answer within {0} seconds.",
+    "ja-JP": "実行中の HNAUnlocker が {0} 秒以内に応答しませんでした。",
+    "ko-KR": "실행 중인 HNAUnlocker가 {0}초 안에 응답하지 않았습니다."
+  },
+  "Cli.Forward.Unavailable": {
+    "zh-CN": "HNAUnlocker 已在运行，但无法通过控制通道联系它。",
+    "en-US": "HNAUnlocker is already running but cannot be reached through its control channel.",
+    "ja-JP": "HNAUnlocker は実行中ですが、制御チャネルで接続できません。",
+    "ko-KR": "HNAUnlocker가 이미 실행 중이지만 제어 채널로 연결할 수 없습니다."
+  },
+  "Cli.Forward.Closing": {
+    "zh-CN": "HNAUnlocker 正在关闭。",
+    "en-US": "HNAUnlocker is closing.",
+    "ja-JP": "HNAUnlocker は終了処理中です。",
+    "ko-KR": "HNAUnlocker가 닫히는 중입니다."
+  },
+  "Cli.Forward.WindowRunning": {
+    "zh-CN": "HNAUnlocker 已在窗口模式下运行，无法再启动无界面会话。",
+    "en-US": "HNAUnlocker is already open in a window, so a headless session cannot start.",
+    "ja-JP": "HNAUnlocker がウィンドウで開いているため、ヘッドレスセッションを開始できません。",
+    "ko-KR": "HNAUnlocker가 이미 창으로 열려 있어 헤드리스 세션을 시작할 수 없습니다."
+  },
+  "Cli.Headless.Ended": {
+    "zh-CN": "无界面会话已结束。",
+    "en-US": "The headless session has ended.",
+    "ja-JP": "ヘッドレスセッションは終了しました。",
+    "ko-KR": "헤드리스 세션이 종료되었습니다."
+  },
+  "Cli.Headless.RefusedForwarded": {
+    "zh-CN": "另一个程序正在控制无界面会话；运行中只接受 --fps、--fov、--anti-fade 和 --stop。",
+    "en-US": "A launcher is running a headless session; while it runs only --fps, --fov, --anti-fade and --stop are accepted.",
+    "ja-JP": "ランチャーがヘッドレスセッションを実行中です。実行中は --fps、--fov、--anti-fade、--stop のみ受け付けます。",
+    "ko-KR": "런처가 헤드리스 세션을 실행 중입니다. 실행 중에는 --fps, --fov, --anti-fade, --stop만 받습니다."
+  },
+  "Cli.Headless.GameNotFound": {
+    "zh-CN": "找不到游戏：{0}",
+    "en-US": "The game was not found: {0}",
+    "ja-JP": "ゲームが見つかりません：{0}",
+    "ko-KR": "게임을 찾을 수 없습니다: {0}"
+  },
+  "Cli.Headless.NoRunningGame": {
+    "zh-CN": "没有可连接的正在运行的 NexusAnima.exe。",
+    "en-US": "No running NexusAnima.exe to connect to.",
+    "ja-JP": "接続できる実行中の NexusAnima.exe がありません。",
+    "ko-KR": "연결할 실행 중인 NexusAnima.exe가 없습니다."
+  },
+  "Cli.Headless.SeveralRunningGames": {
+    "zh-CN": "有多个 NexusAnima.exe 正在运行，请用 --game 指定。",
+    "en-US": "Several NexusAnima.exe processes are running; choose one with --game.",
+    "ja-JP": "複数の NexusAnima.exe が実行中です。--game で指定してください。",
+    "ko-KR": "NexusAnima.exe가 여러 개 실행 중입니다. --game으로 지정하세요."
+  },
+  "Cli.Headless.Timeout": {
+    "zh-CN": "游戏未在 {0} 秒内启动并完成修改。",
+    "en-US": "The game was not started and patched within {0} seconds.",
+    "ja-JP": "{0} 秒以内にゲームの起動と適用が完了しませんでした。",
+    "ko-KR": "{0}초 안에 게임 실행과 적용이 끝나지 않았습니다."
+  },
+  "Cli.Headless.Stopped": {
+    "zh-CN": "会话已停止，游戏已还原。",
+    "en-US": "The session stopped and the game was restored.",
+    "ja-JP": "セッションを停止し、ゲームを元に戻しました。",
+    "ko-KR": "세션을 중지하고 게임을 복원했습니다."
+  },
+  "Cli.Headless.GameExited": {
+    "zh-CN": "游戏已退出。",
+    "en-US": "The game exited.",
+    "ja-JP": "ゲームが終了しました。",
+    "ko-KR": "게임이 종료되었습니다."
+  },
+  "Cli.Headless.ExitedBeforeApplied": {
+    "zh-CN": "游戏在修改生效前退出。",
+    "en-US": "The game exited before the patches were applied.",
+    "ja-JP": "適用が完了する前にゲームが終了しました。",
+    "ko-KR": "적용이 끝나기 전에 게임이 종료되었습니다."
+  },
+  "Cli.Headless.RestoreIncomplete": {
+    "zh-CN": "未能在限定时间内完成还原；游戏可能仍保留部分修改。",
+    "en-US": "Restoration did not finish in time; the game may still have some changes applied.",
+    "ja-JP": "時間内に復元が完了しませんでした。ゲームに一部の変更が残っている可能性があります。",
+    "ko-KR": "제한 시간 안에 복원이 끝나지 않았습니다. 게임에 일부 변경이 남아 있을 수 있습니다."
+  },
+  "Cli.Headless.StopRequested": {
+    "zh-CN": "收到停止请求，正在还原游戏。",
+    "en-US": "Stop requested; restoring the game.",
+    "ja-JP": "停止の要求を受け取りました。ゲームを元に戻しています。",
+    "ko-KR": "중지 요청을 받았습니다. 게임을 복원하는 중입니다."
+  },
+  "Cli.Headless.Stopping": {
+    "zh-CN": "会话正在停止，不再接受新的值。",
+    "en-US": "The session is stopping and no longer accepts new values.",
+    "ja-JP": "セッションは停止中のため、新しい値は受け付けません。",
+    "ko-KR": "세션이 중지 중이라 새 값을 받지 않습니다."
+  },
+  "Cli.Headless.ValuesApplied": {
+    "zh-CN": "新的值已应用到正在运行的会话。",
+    "en-US": "The new values were applied to the running session.",
+    "ja-JP": "新しい値を実行中のセッションに適用しました。",
+    "ko-KR": "새 값을 실행 중인 세션에 적용했습니다."
+  },
+  "Cli.Headless.Finished": {
+    "zh-CN": "无界面会话结束，退出代码 {0}（{1}）：{2}",
+    "en-US": "Headless session ended with exit code {0} ({1}): {2}",
+    "ja-JP": "ヘッドレスセッションが終了コード {0}（{1}）で終了しました：{2}",
+    "ko-KR": "헤드리스 세션이 종료 코드 {0}({1})로 끝났습니다: {2}"
   }
 }

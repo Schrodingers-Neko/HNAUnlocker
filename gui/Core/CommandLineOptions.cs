@@ -20,6 +20,28 @@ namespace HNAUnlocker.Core
         public string Message => L10n.T(Key, Value);
     }
 
+    /// <summary>One documented option; the parser and <c>--capabilities</c> both read this table.</summary>
+    public sealed class OptionInfo
+    {
+        public string Name { get; }
+        /// <summary>null for a flag, else integer, number, switch or path.</summary>
+        public string ValueKind { get; }
+        public double? Min { get; }
+        public double? Max { get; }
+        /// <summary>The option must be the only one on the command line.</summary>
+        public bool Alone { get; }
+        public bool HeadlessOnly { get; }
+        public string Since { get; }
+
+        internal OptionInfo(string name, string valueKind = null, double? min = null, double? max = null,
+            bool alone = false, bool headlessOnly = false, string since = "0.3.0")
+        {
+            Name = name; ValueKind = valueKind; Min = min; Max = max; Alone = alone; HeadlessOnly = headlessOnly; Since = since;
+        }
+
+        public bool TakesValue => ValueKind != null;
+    }
+
     /// <summary>
     /// Options accepted on the HNAUnlocker command line.  Parsing is all-or-nothing: any invalid
     /// option rejects the whole command line so a typo never applies half of a shortcut.
@@ -29,10 +51,35 @@ namespace HNAUnlocker.Core
     {
         public const int FpsMin = 10, FpsMax = 480;
         public const double FovMin = -60, FovMax = 60;
+        public const int TimeoutMin = 10, TimeoutMax = 3600, DefaultTimeoutSeconds = 180;
         internal const int MaxArguments = 128;
         internal const int MaxGameArguments = 64;
         internal const int MaxGameArgumentCharacters = 4096;
         internal const int MaxCommandLineCharacters = 16384;
+        internal const int MaxStatusPathCharacters = 1024;
+
+        /// <summary>Every public option, in documentation order.  New options are only ever appended.</summary>
+        public static readonly IReadOnlyList<OptionInfo> Options = new[]
+        {
+            new OptionInfo("--launch"),
+            new OptionInfo("--attach"),
+            new OptionInfo("--fps", "integer", FpsMin, FpsMax),
+            new OptionInfo("--fov", "number", FovMin, FovMax),
+            new OptionInfo("--anti-fade", "switch"),
+            new OptionInfo("--exit-with-game", "switch"),
+            new OptionInfo("--game", "path"),
+            new OptionInfo("--minimized"),
+            new OptionInfo("--help"),
+            new OptionInfo("--version", alone: true, since: "0.4.0"),
+            new OptionInfo("--capabilities", alone: true, since: "0.4.0"),
+            new OptionInfo("--headless", since: "0.4.0"),
+            new OptionInfo("--status-file", "path", headlessOnly: true, since: "0.4.0"),
+            new OptionInfo("--timeout", "integer", TimeoutMin, TimeoutMax, headlessOnly: true, since: "0.4.0"),
+            new OptionInfo("--stop", alone: true, since: "0.4.0"),
+        };
+
+        private static readonly Dictionary<string, OptionInfo> ByName =
+            Options.ToDictionary(option => option.Name, StringComparer.Ordinal);
 
         public CommandLineAction Action { get; private set; }
         public int? Fps { get; private set; }
@@ -42,10 +89,27 @@ namespace HNAUnlocker.Core
         public string GamePath { get; private set; }
         public bool Minimized { get; private set; }
         public bool ShowHelp { get; private set; }
+        public bool PrintVersion { get; private set; }
+        public bool PrintCapabilities { get; private set; }
+        public bool Headless { get; private set; }
+        public string StatusFile { get; private set; }
+        public int? TimeoutSeconds { get; private set; }
+        public bool Stop { get; private set; }
         public IReadOnlyList<string> GameArguments { get; private set; } = Array.Empty<string>();
 
         public bool IsEmpty => Action == CommandLineAction.None && Fps == null && Fov == null && AntiFade == null
-            && ExitWithGame == null && GamePath == null && !Minimized && !ShowHelp && GameArguments.Count == 0;
+            && ExitWithGame == null && GamePath == null && !Minimized && !ShowHelp && GameArguments.Count == 0
+            && !PrintVersion && !PrintCapabilities && !Headless && StatusFile == null && TimeoutSeconds == null && !Stop;
+
+        /// <summary>Run without a window: answers on stdout/exit code and never shows UI.</summary>
+        public bool IsMachineMode => Headless || Stop || PrintVersion || PrintCapabilities;
+
+        /// <summary>Only --fps, --fov and --anti-fade: what a running headless session accepts.</summary>
+        public bool IsValueChangeOnly => !IsEmpty && Action == CommandLineAction.None && GamePath == null && !Minimized
+            && !ShowHelp && GameArguments.Count == 0 && ExitWithGame == null && !IsMachineMode
+            && StatusFile == null && TimeoutSeconds == null;
+
+        public int EffectiveTimeoutSeconds => TimeoutSeconds ?? DefaultTimeoutSeconds;
 
         public CommandLineOptions() { }
 
@@ -60,6 +124,25 @@ namespace HNAUnlocker.Core
                 GamePath = string.IsNullOrWhiteSpace(gamePath) ? null : gamePath
             };
 
+        /// <summary>
+        /// For a command line that failed to parse: does it ask for machine mode?  Then the error
+        /// is reported on stderr with exit code 2 instead of in a window.
+        /// </summary>
+        public static bool LooksLikeMachineMode(IReadOnlyList<string> args)
+        {
+            if (args == null) return false;
+            foreach (string raw in args)
+            {
+                if (raw == "--") break;
+                string arg = (raw ?? string.Empty).ToLowerInvariant();
+                int equals = arg.IndexOf('=');
+                if (equals > 2) arg = arg.Substring(0, equals);
+                if (arg is "--headless" or "--stop" or "--version" or "--capabilities" or "--status-file" or "--timeout")
+                    return true;
+            }
+            return false;
+        }
+
         public static bool TryParse(IReadOnlyList<string> args, out CommandLineOptions options, out CommandLineError error)
         {
             options = null;
@@ -72,7 +155,7 @@ namespace HNAUnlocker.Core
             }
 
             var result = new CommandLineOptions();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var seen = new List<string>();
             for (int i = 0; i < args.Count; i++)
             {
                 string arg = args[i] ?? string.Empty;
@@ -93,14 +176,14 @@ namespace HNAUnlocker.Core
                 int equals = arg.IndexOf('=');
                 if (equals > 2) { name = arg.Substring(0, equals); inline = arg.Substring(equals + 1); }
                 name = name.ToLowerInvariant();
-                bool takesValue = name is "--fps" or "--fov" or "--anti-fade" or "--exit-with-game" or "--game";
-                bool known = takesValue || name is "--launch" or "--attach" or "--minimized" or "--help";
-                if (!known) { error = new CommandLineError("Cli.UnknownOption", name); return false; }
-                if (!seen.Add(name)) { error = new CommandLineError("Cli.DuplicateOption", name); return false; }
-                if (!takesValue && inline != null) { error = new CommandLineError("Cli.UnexpectedValue", name); return false; }
+                if (!ByName.TryGetValue(name, out OptionInfo info))
+                { error = new CommandLineError("Cli.UnknownOption", name); return false; }
+                if (seen.Contains(name)) { error = new CommandLineError("Cli.DuplicateOption", name); return false; }
+                seen.Add(name);
+                if (!info.TakesValue && inline != null) { error = new CommandLineError("Cli.UnexpectedValue", name); return false; }
 
                 string value = inline;
-                if (takesValue && value == null)
+                if (info.TakesValue && value == null)
                 {
                     if (i + 1 >= args.Count || args[i + 1] == "--")
                     { error = new CommandLineError("Cli.MissingValue", name); return false; }
@@ -114,6 +197,10 @@ namespace HNAUnlocker.Core
                     case "--attach": result.Action = CommandLineAction.Attach; break;
                     case "--minimized": result.Minimized = true; break;
                     case "--help": result.ShowHelp = true; break;
+                    case "--version": result.PrintVersion = true; break;
+                    case "--capabilities": result.PrintCapabilities = true; break;
+                    case "--headless": result.Headless = true; break;
+                    case "--stop": result.Stop = true; break;
                     case "--fps":
                         if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int fps)
                             || fps < FpsMin || fps > FpsMax)
@@ -121,11 +208,12 @@ namespace HNAUnlocker.Core
                         result.Fps = fps;
                         break;
                     case "--fov":
-                        if (!double.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-                                CultureInfo.InvariantCulture, out double fov)
+                        // Exponents are accepted because launchers often format small numbers that way (1e-05).
+                        if (!double.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint
+                                    | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out double fov)
                             || !double.IsFinite(fov) || fov < FovMin || fov > FovMax)
                         { error = new CommandLineError("Cli.InvalidFov", value); return false; }
-                        result.Fov = Math.Round(fov, 2);
+                        result.Fov = Math.Round(fov, 2) + 0.0;
                         break;
                     case "--anti-fade":
                         if (!TryParseSwitch(value, out bool antiFade))
@@ -141,13 +229,37 @@ namespace HNAUnlocker.Core
                         if (!IsGamePathShape(value)) { error = new CommandLineError("Cli.InvalidGamePath", value); return false; }
                         result.GamePath = Path.GetFullPath(value);
                         break;
+                    case "--status-file":
+                        if (!IsStatusPathShape(value)) { error = new CommandLineError("Cli.InvalidStatusFile", value); return false; }
+                        result.StatusFile = Path.GetFullPath(value);
+                        break;
+                    case "--timeout":
+                        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int timeout)
+                            || timeout < TimeoutMin || timeout > TimeoutMax)
+                        { error = new CommandLineError("Cli.InvalidTimeout", value); return false; }
+                        result.TimeoutSeconds = timeout;
+                        break;
                 }
             }
 
+            foreach (string name in seen)
+            {
+                OptionInfo info = ByName[name];
+                if (info.Alone && (seen.Count > 1 || result.GameArguments.Count > 0))
+                { error = new CommandLineError("Cli.OptionMustBeAlone", name); return false; }
+                if (info.HeadlessOnly && !result.Headless)
+                { error = new CommandLineError("Cli.NeedsHeadless", name); return false; }
+            }
             if (seen.Contains("--launch") && seen.Contains("--attach"))
             { error = new CommandLineError("Cli.ConflictingActions"); return false; }
             if (result.Action == CommandLineAction.Attach && result.GameArguments.Count > 0)
             { error = new CommandLineError("Cli.GameArgumentsNeedLaunch"); return false; }
+            if (result.Headless && result.Action == CommandLineAction.None)
+            { error = new CommandLineError("Cli.HeadlessNeedsAction"); return false; }
+            if (result.Headless && result.ExitWithGame == false)
+            { error = new CommandLineError("Cli.HeadlessExitsWithGame"); return false; }
+            if (result.Headless && result.ShowHelp)
+            { error = new CommandLineError("Cli.OptionMustBeAlone", "--help"); return false; }
             options = result;
             return true;
         }
@@ -174,11 +286,30 @@ namespace HNAUnlocker.Core
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
         }
 
+        internal static bool IsStatusPathShape(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || path.Length > MaxStatusPathCharacters
+                || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0
+                || path.EndsWith(Path.DirectorySeparatorChar) || path.EndsWith(Path.AltDirectorySeparatorChar))
+                return false;
+            try
+            {
+                if (!Path.IsPathFullyQualified(path)) return false;
+                string name = Path.GetFileName(Path.GetFullPath(path));
+                return name.Length > 0 && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+        }
+
         /// <summary>Canonical argument list; parsing it yields equal options.</summary>
         public IReadOnlyList<string> ToArguments()
         {
             var args = new List<string>();
+            if (PrintVersion) args.Add("--version");
+            if (PrintCapabilities) args.Add("--capabilities");
+            if (Stop) args.Add("--stop");
             if (ShowHelp) args.Add("--help");
+            if (Headless) args.Add("--headless");
             if (Action == CommandLineAction.Launch) args.Add("--launch");
             if (Action == CommandLineAction.Attach) args.Add("--attach");
             if (GamePath != null) { args.Add("--game"); args.Add(GamePath); }
@@ -187,6 +318,8 @@ namespace HNAUnlocker.Core
             if (AntiFade != null) { args.Add("--anti-fade"); args.Add(AntiFade.Value ? "on" : "off"); }
             if (ExitWithGame != null) { args.Add("--exit-with-game"); args.Add(ExitWithGame.Value ? "on" : "off"); }
             if (Minimized) args.Add("--minimized");
+            if (StatusFile != null) { args.Add("--status-file"); args.Add(StatusFile); }
+            if (TimeoutSeconds != null) { args.Add("--timeout"); args.Add(TimeoutSeconds.Value.ToString(CultureInfo.InvariantCulture)); }
             if (GameArguments.Count > 0) { args.Add("--"); args.AddRange(GameArguments); }
             return args;
         }

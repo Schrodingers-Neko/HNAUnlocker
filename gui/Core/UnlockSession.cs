@@ -8,10 +8,12 @@ namespace HNAUnlocker.Core
     public enum SessionState { Idle, WaitingForGame, Patching, Active, Failed, GameExited }
 
     /// <summary>One worker owns all target memory and hook changes, including teardown.</summary>
-    public sealed class UnlockSession : IDisposable
+    public sealed class UnlockSession : IUnlockSession, IDisposable
     {
         public UnlockConfig Config { get; }
         public SessionState State { get; private set; } = SessionState.Idle;
+        /// <summary>Why the last run failed; <see cref="SessionFailure.None"/> while running or after success.</summary>
+        public SessionFailure Failure { get; private set; }
         public string LastMessage { get; private set; } = "";
         public ulong CapAddress { get; private set; }
         public ulong CapRva { get; private set; }
@@ -86,6 +88,7 @@ namespace HNAUnlocker.Core
             lock (_lifecycle)
             {
                 if (IsRunning) return;
+                Failure = SessionFailure.None;
                 Diagnostics.Reset();
                 _launchConfig = Config.Clone();
                 _launchConfig.Normalize();
@@ -138,7 +141,7 @@ namespace HNAUnlocker.Core
                         {
                             var module = TargetProcess.FindMainModule(existing);
                             if (string.IsNullOrWhiteSpace(module.Path))
-                                throw new InvalidOperationException(L10n.T("Runtime.Session.RunningPathUnknown", existing));
+                                throw new SessionFailureException(SessionFailure.AttachFailed, L10n.T("Runtime.Session.RunningPathUnknown", existing));
                             if (string.Equals(System.IO.Path.GetFullPath(module.Path), System.IO.Path.GetFullPath(launchConfig.ProcessPath), StringComparison.OrdinalIgnoreCase))
                             { pid = existing; break; }
                         }
@@ -162,7 +165,7 @@ namespace HNAUnlocker.Core
                         Delay(token, 500);
                         pid = TargetProcess.FindProcessId("NexusAnima.exe");
                     }
-                    if (pid == 0) throw new InvalidOperationException(L10n.T("Runtime.Session.GameWaitTimeout"));
+                    if (pid == 0) throw new SessionFailureException(SessionFailure.Timeout, L10n.T("Runtime.Session.GameWaitTimeout"));
                 }
                 token.ThrowIfCancellationRequested();
                 Pid = pid;
@@ -175,8 +178,8 @@ namespace HNAUnlocker.Core
                 while (TargetProcess.FindModule(pid, "UnityPlayer.dll").Base == 0
                     || TargetProcess.FindModule(pid, "GameAssembly.dll").Base == 0)
                 {
-                    if (!_proc.IsAlive) throw new InvalidOperationException(L10n.T("Runtime.Session.ExitDuringLoad"));
-                    if (DateTime.UtcNow >= moduleDeadline) throw new InvalidOperationException(L10n.T("Runtime.Session.ModuleWaitTimeout"));
+                    if (!_proc.IsAlive) throw new SessionFailureException(SessionFailure.AttachFailed, L10n.T("Runtime.Session.ExitDuringLoad"));
+                    if (DateTime.UtcNow >= moduleDeadline) throw new SessionFailureException(SessionFailure.Timeout, L10n.T("Runtime.Session.ModuleWaitTimeout"));
                     Delay(token, 250);
                 }
                 Diagnostics.Add(phase, DiagnosticResult.Ready);
@@ -266,6 +269,7 @@ namespace HNAUnlocker.Core
             catch (Exception ex)
             {
                 Diagnostics.Add(phase, DiagnosticResult.Failed);
+                Failure = Classify(ex, phase);
                 failure = true; failureMessage = ex.Message;
                 SafeSet(SessionState.Failed, failureMessage);
             }
@@ -310,11 +314,23 @@ namespace HNAUnlocker.Core
                 else if (State != SessionState.GameExited)
                 {
                     Diagnostics.Add(DiagnosticStep.Session, restored ? DiagnosticResult.Stopped : DiagnosticResult.Failed);
+                    if (!restored) Failure = SessionFailure.RestoreIncomplete;
                     SafeSet(restored ? SessionState.Idle : SessionState.Failed,
                         L10n.T(restored ? "Runtime.Session.StoppedRestored" : "Runtime.Session.StoppedIncomplete"));
                 }
             }
         }
+
+        /// <summary>Failures carry their own kind; otherwise the phase they happened in decides it.</summary>
+        internal static SessionFailure Classify(Exception error, DiagnosticStep phase) =>
+            error is SessionFailureException known ? known.Kind : phase switch
+            {
+                DiagnosticStep.WaitForGame => SessionFailure.GameNotFound,
+                DiagnosticStep.Session or DiagnosticStep.OpenGame or DiagnosticStep.WaitForModules => SessionFailure.AttachFailed,
+                // The frame-rate cap is found structurally; failing to find it means this build is not supported.
+                DiagnosticStep.ResolveFrameCap => SessionFailure.UnsupportedGame,
+                _ => SessionFailure.PatchFailed
+            };
 
         private void ProcessFov()
         {

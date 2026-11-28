@@ -73,6 +73,8 @@ internal static class Program
             LocalizationVerification.Run(Check);
             CommandLineVerification.Run(Check);
             ShortcutVerification.Run(Check);
+            MachineInterfaceVerification.Run(Check);
+            HeadlessVerification.Run(Check);
             // Gitee mirror disabled: mirror verifications are excluded (see UpdateMirror*Verification.cs).
             // UpdateMirrorCheckVerification.Run(Check);
             // UpdateMirrorDownloadVerification.Run(Check);

@@ -5,8 +5,10 @@
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
-        <!-- reading/writing another process' memory needs admin -->
-        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+        <!-- Reading and writing the game's memory needs admin.  The app starts as invoker so that
+             the version and capability queries answer without a UAC prompt; Program.Main relaunches
+             window mode elevated and refuses machine mode (exit code 8) when not elevated. -->
+        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
       </requestedPrivileges>
     </security>
   </trustInfo>

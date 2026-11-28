@@ -137,6 +137,9 @@ namespace HNAUnlocker
                 _saveTimer?.Stop(); _refreshTimer?.Stop(); _exitTimer?.Stop();
                 DisposeUpdateCheck();
                 SyncConfig(); SaveConfig(logFailure: false);
+                // Let a reply being written (e.g. to --stop) reach its caller first.
+                _controlServer?.Stop(TimeSpan.FromSeconds(3));
+                _controlServer?.Dispose();
                 _tray?.Dispose();
                 _windowLayout?.Dispose();
             };
@@ -160,6 +163,7 @@ namespace HNAUnlocker
                 if (!_tray.Add()) Log(L10n.T("Ui.LogTrayInitializationFailed"));
             }
             catch (Exception ex) { App.WriteLog("Tray initialization", ex); }
+            StartControlServer();
             _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
             _saveTimer.Tick += (_, __) => { if (!_closed) { SyncConfig(); SaveConfig(); } };
             _saveTimer.Start();
@@ -214,22 +218,7 @@ namespace HNAUnlocker
         }
 
         /// <summary>Release label shown in the title bar and the persistent log.</summary>
-        internal static string AppVersion
-        {
-            get
-            {
-                var assembly = System.Reflection.Assembly.GetExecutingAssembly();
-                string value = null;
-                object[] attributes = assembly.GetCustomAttributes(
-                    typeof(System.Reflection.AssemblyInformationalVersionAttribute), inherit: false);
-                if (attributes.Length > 0)
-                    value = ((System.Reflection.AssemblyInformationalVersionAttribute)attributes[0]).InformationalVersion;
-                if (string.IsNullOrWhiteSpace(value))
-                    value = assembly.GetName().Version?.ToString() ?? L10n.T("Ui.UnknownVersion");
-                int build = value.IndexOf('+');
-                return build > 0 ? value[..build] : value;
-            }
-        }
+        internal static string AppVersion => Program.AppVersion;
 
         private void ConfigureNumericControls()
         {
@@ -610,19 +599,21 @@ namespace HNAUnlocker
             await AttachToRunningGameAsync();
         }
 
-        private async System.Threading.Tasks.Task AttachToRunningGameAsync()
+        /// <summary>Connects to a running game; returns an exit code for forwarded commands.</summary>
+        private async System.Threading.Tasks.Task<int> AttachToRunningGameAsync()
         {
             var games = FindRunningGames();
             if (games.Count == 0)
             {
                 _localErrorKey = "Ui.NoAttachableGame";
                 RefreshPresentation();
-                return;
+                return ExitCodes.GameNotFound;
             }
             RunningGameCandidate selected = games.Count == 1 ? games[0] : await ChooseRunningGameAsync(games);
-            if (selected == null || _closed || _closePending) return;
-            if (!SetDetectedGame(selected.Pid, selected.Path, "Ui.LogAttachGame")) return;
+            if (selected == null || _closed || _closePending) return ExitCodes.Refused;
+            if (!SetDetectedGame(selected.Pid, selected.Path, "Ui.LogAttachGame")) return ExitCodes.GameNotFound;
             LaunchSession(selected.Pid);
+            return ExitCodes.Ok;
         }
 
         private async System.Threading.Tasks.Task<RunningGameCandidate> ChooseRunningGameAsync(
@@ -695,6 +686,7 @@ namespace HNAUnlocker
                     _updateStatusKey = "Updates.RestoreFailed";
                     _saveTimer?.Start();
                     _refreshTimer?.Start();
+                    CompleteStopReplies(new ControlReply(ExitCodes.PatchFailed, L10n.T("Updates.RestoreFailed")));
                     RefreshPresentation();
                 });
                 return;
@@ -704,6 +696,8 @@ namespace HNAUnlocker
                 _session = null;
                 CommitPreparedUpdate();
                 _closeCompleted = true;
+                // Answer a forwarded --stop before the window (and process) goes away.
+                CompleteStopReplies(new ControlReply(ExitCodes.Ok, L10n.T("Cli.Headless.Stopped")));
                 Close();
             });
         }
