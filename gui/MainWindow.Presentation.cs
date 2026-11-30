@@ -53,7 +53,7 @@ namespace HNAUnlocker
             bool running = session?.IsRunning == true;
             bool blocked = _closePending || _switchingSession || _setupInProgress || _scanningGames || _pickingGame;
             bool restoring = running && (_stoppingSession ||
-                session.State is SessionState.Failed or SessionState.GameExited);
+                session.State is SessionState.Failed or SessionState.GameExited or SessionState.Degraded);
             if (!running) _stoppingSession = false;
             bool showStop = running || _switchingSession;
             StartButton.Visibility = AttachButton.Visibility = showStop ? Visibility.Collapsed : Visibility.Visible;

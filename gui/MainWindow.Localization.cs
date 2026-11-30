@@ -221,6 +221,7 @@ namespace HNAUnlocker
             SessionState.Active => "Ui.StateActive",
             SessionState.Failed => "Ui.StateFailed",
             SessionState.GameExited => "Ui.StateGameExited",
+            SessionState.Degraded => "Ui.StateRestoring",
             _ => "Ui.StateIdle"
         });
     }

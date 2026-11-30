@@ -5,7 +5,11 @@ using System.Threading.Tasks;
 
 namespace HNAUnlocker.Core
 {
-    public enum SessionState { Idle, WaitingForGame, Patching, Active, Failed, GameExited }
+    /// <summary>
+    /// <see cref="Degraded"/>: the session failed or was stopped, restoring did not succeed, and patches
+    /// are still inside the running game.  The worker keeps retrying until restored or the game exits.
+    /// </summary>
+    public enum SessionState { Idle, WaitingForGame, Patching, Active, Failed, GameExited, Degraded }
 
     /// <summary>One worker owns all target memory and hook changes, including teardown.</summary>
     public sealed class UnlockSession : IUnlockSession, IDisposable
@@ -14,6 +18,13 @@ namespace HNAUnlocker.Core
         public SessionState State { get; private set; } = SessionState.Idle;
         /// <summary>Why the last run failed; <see cref="SessionFailure.None"/> while running or after success.</summary>
         public SessionFailure Failure { get; private set; }
+        public SessionError Error { get; private set; }
+        public IReadOnlyList<string> Leftovers { get; private set; } = Array.Empty<string>();
+        public IReadOnlyList<string> Adopted => _adoptedAntiFade ? new[] { "antiFade" } : Array.Empty<string>();
+        public bool RestoreComplete { get; private set; }
+        /// <summary>Delays between reopen attempts after the handle lost its rights (18 s in total).</summary>
+        internal static readonly int[] ReopenDelaysMs = { 1000, 2000, 5000, 10000 };
+        private bool _accessRecoveryTried, _adoptedAntiFade;
         public string LastMessage { get; private set; } = "";
         public ulong CapAddress { get; private set; }
         public ulong CapRva { get; private set; }
@@ -89,6 +100,10 @@ namespace HNAUnlocker.Core
             {
                 if (IsRunning) return;
                 Failure = SessionFailure.None;
+                Error = null;
+                Leftovers = Array.Empty<string>();
+                RestoreComplete = false;
+                _accessRecoveryTried = _adoptedAntiFade = false;
                 Diagnostics.Reset();
                 _launchConfig = Config.Clone();
                 _launchConfig.Normalize();
@@ -221,13 +236,26 @@ namespace HNAUnlocker.Core
                     var monitorRead = _proc.TryReadInt32(CapAddress, out int current);
                     if (!monitorRead.Succeeded)
                     {
-                        if (_proc.HasConfirmedExit)
+                        AccessCause cause = _proc.Diagnose(CapAddress, monitorRead.Win32Error, write: false);
+                        if (cause == AccessCause.ProcessExited)
                         {
                             Set(SessionState.GameExited, L10n.T("Runtime.Session.GameExited"));
                             break;
                         }
+                        if (cause == AccessCause.HandleAccessLost)
+                        {
+                            if (RecoverAccess(token, "read", cause, monitorRead.Win32Error))
+                            {
+                                readFailures.Reset();
+                                reportedReadRetry = false;
+                                continue;
+                            }
+                            throw CapAccessFailure(phase, "Runtime.Session.CapUnreadable", "read", monitorRead, cause,
+                                SessionFailure.AccessLost);
+                        }
                         if (!readFailures.CanRetry(monitorRead))
-                            throw CapIoFailure(phase, "Runtime.Session.CapUnreadable", monitorRead);
+                            throw CapAccessFailure(phase, "Runtime.Session.CapUnreadable", "read", monitorRead, cause,
+                                SessionFailure.PatchFailed);
                         Diagnostics.AddTransfer(phase, monitorRead, retry: true);
                         if (!reportedReadRetry)
                             SafeLog(L10n.T("Runtime.Session.CapMonitorReadRetry", monitorRead.DescribeFailure()));
@@ -245,7 +273,10 @@ namespace HNAUnlocker.Core
                     if (current == int.MinValue)
                     {
                         Diagnostics.AddValues(phase, DiagnosticResult.InvalidValue, null, current);
-                        throw new InvalidOperationException(L10n.T("Runtime.Session.CapInvalidValue", current));
+                        string invalid = L10n.T("Runtime.Session.CapInvalidValue", current);
+                        throw new SessionFailureException(SessionFailure.PatchFailed, invalid,
+                            new SessionError(ExitCodes.ErrorCodeOf(SessionFailure.PatchFailed), AccessCauses.Name(AccessCause.ValueChanged),
+                                null, "read", "frameCap", CapLocation, invalid));
                     }
                     if (desired != AppliedValue || current != desired)
                     {
@@ -253,7 +284,19 @@ namespace HNAUnlocker.Core
                             OriginalValue = current;
                         phase = DiagnosticStep.UpdateFrameCap;
                         var update = _proc.TryWriteInt32(CapAddress, desired);
-                        if (!update.Succeeded) throw CapIoFailure(phase, "Runtime.Session.UpdateCapFailed", update);
+                        if (!update.Succeeded)
+                        {
+                            AccessCause cause = _proc.Diagnose(CapAddress, update.Win32Error, write: true);
+                            if (cause == AccessCause.ProcessExited)
+                            {
+                                Set(SessionState.GameExited, L10n.T("Runtime.Session.GameExited"));
+                                break;
+                            }
+                            if (cause == AccessCause.HandleAccessLost && RecoverAccess(token, "write", cause, update.Win32Error))
+                                continue;
+                            throw CapAccessFailure(phase, "Runtime.Session.UpdateCapFailed", "write", update, cause,
+                                cause == AccessCause.HandleAccessLost ? SessionFailure.AccessLost : SessionFailure.PatchFailed);
+                        }
                         bool reapplying = desired == AppliedValue;
                         if (reapplying) ReapplyCount++;
                         AppliedValue = desired;
@@ -270,28 +313,42 @@ namespace HNAUnlocker.Core
             {
                 Diagnostics.Add(phase, DiagnosticResult.Failed);
                 Failure = Classify(ex, phase);
+                Error = ex is SessionFailureException { Detail: { } detail } ? detail
+                    : new SessionError(ExitCodes.ErrorCodeOf(Failure), null, null, null, null, null, ex.Message);
                 failure = true; failureMessage = ex.Message;
                 SafeSet(SessionState.Failed, failureMessage);
             }
             finally
             {
-                bool restored, exited, pendingReported = false;
+                bool restored, exited, degraded = false;
+                int attempt = 0;
                 while (true)
                 {
                     restored = CleanupAntiFade();
                     restored &= CleanupFov();
                     restored &= CleanupFrameCap();
-                    exited = _proc != null && !_proc.IsAlive;
+                    // Only a confirmed exit ends restoration; a handle without rights is not an exit.
+                    exited = _proc != null && _proc.CheckLiveness() == ProcessLiveness.Exited;
                     if (restored || exited || _proc == null) break;
-                    if (!pendingReported)
+                    Leftovers = CurrentLeftovers();
+                    if (!degraded)
                     {
+                        degraded = true;
                         Diagnostics.Add(DiagnosticStep.RestoreSession, DiagnosticResult.Pending);
-                        pendingReported = true;
-                        SafeSet(SessionState.Failed, L10n.T("Runtime.Session.RestorationPending"));
+                        SafeSet(SessionState.Degraded, L10n.T("Runtime.Session.Degraded", string.Join(", ", Leftovers)));
                     }
-                    // Cancellation requests restoration; it cannot abandon a published patch.
-                    Delay(CancellationToken.None, 1000);
+                    // A restore blocked by a handle that lost its rights gets the one reopen window too.
+                    if (!_accessRecoveryTried && RestoreBlockedByAccess())
+                        RecoverAccess(CancellationToken.None, "restore", AccessCause.HandleAccessLost, 5);
+                    // Cancellation requests restoration; it cannot abandon a published patch.  Retries back
+                    // off and continue only while the game runs, so the wait ends with the game at the latest.
+                    DateTime next = DateTime.UtcNow + RestoreBackoff(attempt++);
+                    while (DateTime.UtcNow < next && _proc.CheckLiveness() != ProcessLiveness.Exited)
+                        Delay(CancellationToken.None, 500);
                 }
+                RestoreComplete = restored && (failure || degraded);
+                Leftovers = Array.Empty<string>();
+                if (degraded && restored) SafeLog(L10n.T("Runtime.Session.RestoreCompleted"));
                 if (exited)
                 {
                     _antiFade = null; _fov = null;
@@ -318,6 +375,91 @@ namespace HNAUnlocker.Core
                     SafeSet(restored ? SessionState.Idle : SessionState.Failed,
                         L10n.T(restored ? "Runtime.Session.StoppedRestored" : "Runtime.Session.StoppedIncomplete"));
                 }
+            }
+        }
+
+        /// <summary>1, 2, 5 and 10 seconds, then every 30 seconds while the game runs.</summary>
+        internal static TimeSpan RestoreBackoff(int attempt) =>
+            TimeSpan.FromSeconds(attempt < 4 ? new[] { 1, 2, 5, 10 }[attempt] : 30);
+
+        private string CapLocation => CapRva == 0 ? null : "UnityPlayer.dll+0x" + CapRva.ToString("X");
+
+        private IReadOnlyList<string> CurrentLeftovers()
+        {
+            var features = new List<string>();
+            if (_capWritten) features.Add("frameCap");
+            if (_fovNeedsRemoval || FovInstalled) features.Add("fov");
+            if (_antiFadeNeedsRemoval || AntiFadeInstalled) features.Add("antiFade");
+            return features;
+        }
+
+        private bool RestoreBlockedByAccess()
+        {
+            if (_proc == null || CapAddress == 0) return false;
+            var probe = _proc.TryReadInt32(CapAddress, out _);
+            return !probe.Succeeded && _proc.Diagnose(CapAddress, probe.Win32Error, write: false) == AccessCause.HandleAccessLost;
+        }
+
+        private SessionFailureException CapAccessFailure(DiagnosticStep step, string messageKey, string operation,
+            Int32Transfer transfer, AccessCause cause, SessionFailure kind)
+        {
+            Diagnostics.AddTransfer(step, transfer);
+            string message = L10n.T(messageKey, transfer.DescribeFailure());
+            if (cause != AccessCause.None && cause != AccessCause.Unknown)
+                message = L10n.T("Runtime.Session.FailureCause", message, L10n.T("Runtime.Cause." + AccessCauses.Name(cause)));
+            return new SessionFailureException(kind, message, new SessionError(ExitCodes.ErrorCodeOf(kind), AccessCauses.Name(cause),
+                transfer.Win32Error == 0 ? null : transfer.Win32Error, operation, "frameCap", CapLocation, message));
+        }
+
+        /// <summary>
+        /// Once per session: reopen the process with the rights it was first opened with, on a short
+        /// backoff (at most about 18 s).  On success, check every patch and re-apply only what is
+        /// missing.  No other way in is tried, and nothing after this window.
+        /// </summary>
+        private bool RecoverAccess(CancellationToken token, string operation, AccessCause cause, int win32)
+        {
+            if (_accessRecoveryTried || _proc == null) return false;
+            _accessRecoveryTried = true;
+            SafeLog(L10n.T("Runtime.Session.AccessLost", operation, CapLocation ?? "-", win32));
+            var started = DateTime.UtcNow;
+            for (int i = 0; i < ReopenDelaysMs.Length; i++)
+            {
+                Delay(token, ReopenDelaysMs[i]);
+                if (_proc.CheckLiveness() == ProcessLiveness.Exited) return false;
+                if (_proc.TryReopen(out int error))
+                {
+                    SafeLog(L10n.T("Runtime.Session.AccessRestored", (int)(DateTime.UtcNow - started).TotalSeconds));
+                    if (operation != "restore") VerifyAfterReopen();
+                    return true;
+                }
+                SafeLog(L10n.T("Runtime.Session.ReopenFailed", i + 1, ReopenDelaysMs.Length, error));
+            }
+            SafeLog(L10n.T("Runtime.Session.AccessNotRestored", (int)(DateTime.UtcNow - started).TotalSeconds));
+            return false;
+        }
+
+        /// <summary>After a reopen, confirm each patch is still in place; re-apply only what is missing.</summary>
+        private void VerifyAfterReopen()
+        {
+            int desired = Math.Clamp(Config.TargetFramerate, 10, 480);
+            if (_capWritten && _proc.TryReadInt32(CapAddress, out int cap).Succeeded && cap != desired)
+            {
+                if (_proc.TryWriteInt32(CapAddress, desired).Succeeded)
+                    SafeLog(L10n.T("Runtime.Session.ReappliedAfterReopen", L10n.T("Runtime.Feature.frameCap")));
+            }
+            if (_antiFade != null && AntiFadeInstalled)
+            {
+                if (!_antiFade.VerifyInstalled(out bool reenabled))
+                    RefuseAntiFade(L10n.T("Runtime.Session.PatchMissingAfterReopen"), attemptRemove: false);
+                else if (reenabled)
+                    SafeLog(L10n.T("Runtime.Session.ReappliedAfterReopen", L10n.T("Runtime.Feature.antiFade")));
+            }
+            if (_fov != null && FovInstalled)
+            {
+                if (!_fov.VerifyInstalled(out bool reenabled))
+                    RefuseFov(L10n.T("Runtime.Session.PatchMissingAfterReopen"), attemptRemove: false);
+                else if (reenabled)
+                    SafeLog(L10n.T("Runtime.Session.ReappliedAfterReopen", L10n.T("Runtime.Feature.fov")));
             }
         }
 
@@ -424,6 +566,11 @@ namespace HNAUnlocker.Core
                 if (!ok || !_antiFade.IsInstalled)
                 { RefuseAntiFade(ErrorOr(_antiFade.LastError, L10n.T("Runtime.Session.AntiFadeEnableFailed"))); return; }
                 AntiFadeInstalled = true; AntiFadeError = "";
+                if (_antiFade.Adopted && !_adoptedAntiFade)
+                {
+                    _adoptedAntiFade = true;
+                    SafeLog(L10n.T("Runtime.Session.AntiFadeAdopted", "0x" + _antiFade.WrapperAddress.ToString("X")));
+                }
                 ReportAntiFade(L10n.T("Runtime.Session.AntiFadeApplied"));
             }
             catch (Exception ex) { RefuseAntiFade(ex.Message); }

@@ -119,7 +119,8 @@ internal static class LifecycleVerification
         SetField(session, "_cts", cancellation);
         using var begin = new ManualResetEventSlim();
         using var pending = new ManualResetEventSlim();
-        session.Changed += (state, _) => { if (state == SessionState.Failed) pending.Set(); };
+        // Since 0.5.0 a restoration that cannot finish while the target runs is reported as Degraded.
+        session.Changed += (state, _) => { if (state == SessionState.Degraded) pending.Set(); };
         Task worker = null, disposing = null;
         try
         {
@@ -138,6 +139,8 @@ internal static class LifecycleVerification
             if (!pending.Wait(3000)) throw new TimeoutException("Session did not report its controlled restoration failure.");
             check(session.IsRunning && target.Handle != IntPtr.Zero && !string.IsNullOrEmpty(session.AntiFadeError),
                 "failed session teardown stays running, reports the failure and retains its target handle");
+            check(session.State == SessionState.Degraded && session.Leftovers.SequenceEqual(new[] { "antiFade" }),
+                "a blocked restoration is reported as degraded with the feature still left in the target");
             check(owner.ReadInt32(cap) == 60 && GetField(session, "_fov") == null
                 && ReferenceEquals(GetField(session, "_antiFade"), antiFade),
                 "failed anti-fade cleanup retains its owner while FOV and frame-cap restoration complete independently");
@@ -158,6 +161,8 @@ internal static class LifecycleVerification
             check(!session.IsRunning && target.Handle == IntPtr.Zero && session.State == SessionState.Idle
                 && string.IsNullOrEmpty(session.AntiFadeError) && owner.Read(antiRegion, 1) is { } disabled && disabled[0] == 0,
                 "worker retries retained anti-fade state, disables it and closes the handle only after recovery");
+            check(session.Leftovers.Count == 0 && session.RestoreComplete,
+                "once the retried restoration succeeds the leftover list is empty and restoration is marked complete");
         }
         finally
         {

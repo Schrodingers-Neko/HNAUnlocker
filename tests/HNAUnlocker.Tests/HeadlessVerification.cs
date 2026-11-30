@@ -22,6 +22,10 @@ internal static class HeadlessVerification
         public string FovError { get; set; } = "";
         public bool AntiFadeInstalled { get; set; }
         public string AntiFadeError { get; set; } = "";
+        public SessionError Error { get; set; }
+        public IReadOnlyList<string> Leftovers { get; set; } = Array.Empty<string>();
+        public IReadOnlyList<string> Adopted { get; set; } = Array.Empty<string>();
+        public bool RestoreComplete { get; set; }
         public int Starts, Stops, FovApplies, AntiFadeApplies;
         public uint StartedPid;
         public bool StartedLaunch;
@@ -104,6 +108,8 @@ internal static class HeadlessVerification
             VerifyAttach(check);
             VerifyForwarded(check);
             VerifySnapshots(check);
+            VerifyDegraded(check);
+            VerifyAttachRunning(check);
         }
         finally { L10n.SetLanguage("auto"); }
     }
@@ -190,10 +196,12 @@ internal static class HeadlessVerification
         var none = new Harness(Options("--headless", "--attach"), _ => { });
         check(none.Run().Code == ExitCodes.GameNotFound && none.Created == 0, "attach with no running game exits 3 at once");
 
-        var several = new Harness(Options("--headless", "--attach"), _ => { },
-            running: new[] { new RunningGame(1, Game), new RunningGame(2, @"D:\Other\NexusAnima.exe") });
-        check(several.Run().Code == ExitCodes.GameNotFound && several.Created == 0,
-            "attach refuses to guess between several running games");
+        // Since 0.5.0 several candidates no longer fail: the newest is chosen and logged.
+        var several = new Harness(Options("--headless", "--attach"),
+            s => { Later(20, () => s.Activate(s.StartedPid)); Later(80, () => s.End(SessionState.GameExited)); },
+            running: new[] { new RunningGame(1, Game, DateTime.UtcNow.AddMinutes(-5)), new RunningGame(2, @"D:\Other\NexusAnima.exe", DateTime.UtcNow) });
+        check(several.Run().Code == ExitCodes.Ok && several.Session.StartedPid == 2,
+            "attach without --game picks the newest of several running games");
 
         var chosen = new Harness(Options("--headless", "--attach", "--game", @"D:\Other\NexusAnima.exe"),
             s => { Later(20, () => s.Activate(s.StartedPid)); Later(80, () => s.End(SessionState.GameExited)); },
@@ -213,7 +221,7 @@ internal static class HeadlessVerification
             while (h.Session == null || h.Session.State != SessionState.Active) await Task.Delay(5);
             values = h.Runner.Submit(Options("--fps", "90", "--anti-fade", "off", "--fov", "-2"));
             await values;
-            refused = h.Runner.Submit(Options("--launch"));
+            refused = h.Runner.Submit(Options("--launch", "--game", @"D:\Other\NexusAnima.exe"));
             stop = h.Runner.Submit(Options("--stop"));
         });
         var (code, elapsed) = h.Run();
@@ -221,12 +229,149 @@ internal static class HeadlessVerification
             && !h.Session.Config.DisableCameraFade && h.Session.Config.FovDelta == -2
             && h.Session.AntiFadeApplies == 1 && h.Session.FovApplies == 1,
             "forwarded --fps, --fov and --anti-fade change the running headless session");
-        check(refused.Result.ExitCode == ExitCodes.Refused, "a running headless session refuses a forwarded --launch with exit code 7");
+        check(refused.Result.ExitCode == ExitCodes.Refused, "a running headless session refuses a forwarded --launch for another game with exit code 7");
         check(code == ExitCodes.Ok && stop.Result.ExitCode == ExitCodes.Ok && h.Session.Stops == 1
             && h.Final.State == StatusStates.Stopped && h.Saw(StatusStates.Stopping),
             "--stop restores the session, answers 0 and ends the run as stopped");
         check(h.Runner.Submit(Options("--fps", "60")).Result.ExitCode == ExitCodes.Refused,
             "commands after the run ended are refused instead of waiting");
+    }
+
+    private static readonly HeadlessTimeouts Long = new()
+    {
+        Game = TimeSpan.FromSeconds(5), Restore = TimeSpan.FromMilliseconds(300), Poll = TimeSpan.FromMilliseconds(5)
+    };
+
+    private static readonly SessionError AccessLost = new("access-lost", "handle-access-lost", 5, "read", "frameCap",
+        "UnityPlayer.dll+0x1234", "lost access");
+
+    /// <summary>Puts the fake into the state the session reaches when access is lost and restoring fails.</summary>
+    private static void Degrade(FakeSession s, params string[] leftovers)
+    {
+        s.Failure = SessionFailure.AccessLost;
+        s.Error = AccessLost;
+        s.LastMessage = "restoring";
+        s.Leftovers = leftovers;
+        s.StateValue = SessionState.Degraded;
+    }
+
+    private static void VerifyDegraded(Action<bool, string> check)
+    {
+        // Access lost, restore blocked, then the game exits: the run stays (longer than the restore
+        // window), answers forwards with 10, and ends with final: true only when the game exits.
+        Task<ControlReply> values = null, stop = null;
+        StatusSnapshot whileDegraded = null;
+        var h = new Harness(Options("--headless", "--launch"), s =>
+        {
+            Later(20, () => s.Activate(7));
+            Later(60, () => Degrade(s, "antiFade"));
+        }, timeouts: Long);
+        Task.Run(async () =>
+        {
+            while (h.Session == null || h.Session.State != SessionState.Degraded) await Task.Delay(5);
+            await Task.Delay(800); // well past the 300 ms restore window
+            lock (h.Published) whileDegraded = h.Published[^1];
+            values = h.Runner.Submit(Options("--fps", "90"));
+            stop = h.Runner.Submit(Options("--stop"));
+            await Task.WhenAll(values, stop);
+            h.Session.Leftovers = Array.Empty<string>();
+            h.Session.End(SessionState.GameExited);
+        });
+        var (code, elapsed) = h.Run();
+        check(whileDegraded != null && whileDegraded.State == StatusStates.Degraded && !whileDegraded.Final
+            && whileDegraded.Leftover == "antiFade" && whileDegraded.ErrorCode == "access-lost"
+            && whileDegraded.ErrorCause == "handle-access-lost" && whileDegraded.ErrorWin32 == 5
+            && whileDegraded.ErrorOperation == "read" && whileDegraded.ErrorFeature == "frameCap"
+            && whileDegraded.ErrorAddress == "UnityPlayer.dll+0x1234",
+            "a degraded session stays non-final past the restore window and reports leftovers with a structured error");
+        check(values.Result.ExitCode == ExitCodes.SessionDegraded && stop.Result.ExitCode == ExitCodes.SessionDegraded
+            && h.Session.Config.TargetFramerate != 90 && h.Session.Stops == 0,
+            "forwarded values and --stop are answered at once with exit code 10 while degraded");
+        check(code == ExitCodes.PatchFailed && h.Final.Final && h.Final.State == StatusStates.GameExited
+            && h.Final.ErrorCode == "access-lost" && h.Final.Leftover == "" && h.Final.RestoreComplete == null
+            && elapsed > TimeSpan.FromMilliseconds(800),
+            "when the game exits the degraded run ends with final: true, exit 5 and no leftovers");
+
+        // Access lost, then restoring succeeds later: exit 5 with restoreComplete: true.
+        var restored = new Harness(Options("--headless", "--launch"), s =>
+        {
+            Later(20, () => s.Activate(7));
+            Later(60, () => Degrade(s, "frameCap", "antiFade"));
+            Later(600, () => { s.Leftovers = Array.Empty<string>(); s.RestoreComplete = true; s.End(SessionState.Failed); });
+        }, timeouts: Long);
+        (code, _) = restored.Run();
+        check(code == ExitCodes.PatchFailed && restored.Final.State == StatusStates.Error && restored.Final.RestoreComplete == true
+            && restored.Final.Leftover == "" && restored.Final.ErrorCode == "access-lost" && restored.Final.ErrorWin32 == 5,
+            "a restore that completes after a failure ends with exit 5 and restoreComplete: true");
+        check(restored.Saw(StatusStates.Degraded), "the degraded state was published before the restore completed");
+
+        // Asked to stop, restoring is delayed (degraded), then completes: exit 0.
+        Task<ControlReply> askedToStop = null;
+        var stopped = new Harness(Options("--headless", "--launch"), s => Later(20, () => s.Activate(7)), s =>
+        {
+            Later(20, () => { s.Leftovers = new[] { "antiFade" }; s.StateValue = SessionState.Degraded; });
+            Later(600, () => { s.Leftovers = Array.Empty<string>(); s.End(SessionState.Idle); });
+        }, timeouts: Long);
+        Task.Run(async () =>
+        {
+            while (stopped.Session == null || stopped.Session.State != SessionState.Active) await Task.Delay(5);
+            askedToStop = stopped.Runner.Submit(Options("--stop"));
+        });
+        (code, _) = stopped.Run();
+        check(code == ExitCodes.Ok && askedToStop.Result.ExitCode == ExitCodes.SessionDegraded
+            && stopped.Final.State == StatusStates.Stopped && stopped.Saw(StatusStates.Degraded),
+            "a stop whose restore was delayed answers 10 at once and the run still exits 0 once restored");
+    }
+
+    private static void VerifyAttachRunning(Action<bool, string> check)
+    {
+        var now = DateTime.UtcNow;
+        var games = new[]
+        {
+            new RunningGame(10, Game, now.AddMinutes(-30)),
+            new RunningGame(11, Game, now.AddMinutes(-1)),
+            new RunningGame(12, Game, null),
+        };
+        var newest = new Harness(Options("--headless", "--attach", "--game", Game),
+            s => { Later(20, () => s.Activate(s.StartedPid)); Later(80, () => s.End(SessionState.GameExited)); }, running: games);
+        check(newest.Run().Code == ExitCodes.Ok && newest.Session.StartedPid == 11 && newest.Runner.ChosenPid == 11,
+            "attach picks the newest of several matching processes");
+        check(HeadlessRunner.Newest(new[] { new RunningGame(5, Game), new RunningGame(9, Game) }).Pid == 9,
+            "without start times the highest PID is taken as newest");
+
+        var adopted = new Harness(Options("--headless", "--attach"), s =>
+        {
+            s.Adopted = new[] { "antiFade" };
+            Later(20, () => s.Activate(s.StartedPid));
+            Later(80, () => s.End(SessionState.GameExited));
+        }, running: new[] { new RunningGame(10, Game) });
+        StatusSnapshot appliedWithAdoption = null;
+        adopted.Runner.Published += snapshot => { if (snapshot.State == StatusStates.Applied) appliedWithAdoption = snapshot; };
+        check(adopted.Run().Code == ExitCodes.Ok && appliedWithAdoption?.Adopted == "antiFade",
+            "a taken-over leftover patch is reported in the status file's adopted list");
+
+        Task<ControlReply> same = null, sameNoPath = null, other = null;
+        var attached = new Harness(Options("--headless", "--attach", "--game", Game), s => Later(20, () => s.Activate(s.StartedPid)),
+            s => Later(20, () => s.End(SessionState.Idle)), running: new[] { new RunningGame(10, Game) }, timeouts: Long);
+        Task.Run(async () =>
+        {
+            while (attached.Session == null || attached.Session.State != SessionState.Active) await Task.Delay(5);
+            same = attached.Runner.Submit(Options("--headless", "--attach", "--game", Game, "--fps", "75",
+                "--status-file", @"C:\Temp\other.json"));
+            await same;
+            sameNoPath = attached.Runner.Submit(Options("--headless", "--launch", "--anti-fade", "off"));
+            await sameNoPath;
+            other = attached.Runner.Submit(Options("--headless", "--attach", "--game", @"D:\Other\NexusAnima.exe", "--fps", "30"));
+            await other;
+            await attached.Runner.Submit(Options("--stop"));
+        });
+        int attachedCode = attached.Run().Code;
+        check(same.Result.ExitCode == ExitCodes.Ok && attached.Session.Config.TargetFramerate == 75 && attached.Session.Starts == 1,
+            "a second headless attach for the attached game forwards its values and exits 0 without a second session");
+        check(sameNoPath.Result.ExitCode == ExitCodes.Ok && !attached.Session.Config.DisableCameraFade,
+            "a forwarded launch without --game is treated as the same game");
+        check(other.Result.ExitCode == ExitCodes.Refused && attached.Session.Config.TargetFramerate == 75 && attachedCode == ExitCodes.Ok,
+            "a forwarded attach for a different game is refused with 7 and changes nothing");
     }
 
     private static void VerifySnapshots(Action<bool, string> check)

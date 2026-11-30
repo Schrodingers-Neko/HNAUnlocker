@@ -54,24 +54,32 @@ All options are case-insensitive and accept `--name value` or `--name=value`. An
 Only one HNAUnlocker runs per Windows session (mutex `HNAUnlocker`). A second invocation hands its command line to the running instance over a named pipe that only elevated processes can open, waits for the answer and exits with that instance's result:
 
 - **Window instance:** values are applied as if changed in the window; `--launch`/`--attach` start a session unless one is already running (then exit 7); `--stop` restores and closes the window (exit 0, or 5 if restoration failed); `--headless` is refused with exit 7.
-- **Headless instance:** only `--fps`, `--fov`, `--anti-fade` (applied live, exit 0) and `--stop` (restores, then the headless process exits; the caller gets 0 or 5) are accepted; anything else is refused with exit 7.
+- **Headless instance:** `--fps`, `--fov`, `--anti-fade` (applied live, exit 0) and `--stop` (restores, then the headless process exits; the caller gets 0 or 5) are accepted. Since 0.5.0, another `--headless --launch`/`--attach` for the same game (same `--game`, or none) is not a second session: its values are applied and it exits 0; one for a different game is refused with 7. While the session is degraded every forwarded command is answered at once with 10.
 - `--stop` with nothing running exits 9.
 
 ### Headless mode
 
 `HNAUnlocker.exe --headless --launch --game <path> --fps 144 --status-file C:\…\status.json --timeout 180 [-- <game args>]`
 
-The process launches (or, with `--attach`, connects to an already running game; several running clients need `--game`), applies the patches and stays until the game exits. Every wait is bounded: if the frame-rate cap is not applied within `--timeout` seconds the session is stopped and the process exits with code 4; restoration after a stop, timeout or failure gets at most 30 seconds before the process exits with code 5. Success (exit 0) is only reported when the frame-rate cap was applied. FOV and anti-fade are reported per feature in the status file; a feature that is unavailable for this game build does not stop the session. Killing the process skips restoration, so end sessions with `--stop`.
+The process launches the game, or with `--attach` connects to one that is already running (for example opened by the official launcher), applies the patches and stays until the game exits. `--attach` uses the running `NexusAnima.exe` whose path matches `--game`; with several matches it takes the newest and logs its PID, and with none it exits 3 at once. A game that is still loading is waited for within `--timeout`.
 
-### Status file (format 1)
+Every wait is bounded: if the frame-rate cap is not applied within `--timeout` seconds the session is stopped and the process exits with code 4. Success (exit 0) is only reported when the frame-rate cap was applied. FOV and anti-fade are reported per feature in the status file; a feature that is unavailable for this game build does not stop the session. Killing the process skips restoration, so end sessions with `--stop`.
 
-Written atomically (a temporary file in the same folder is renamed over the old one) whenever something changes, and a final time with `"final": true` before the process exits. It is not deleted.
+**Losing access (0.5.0).** When a read or write on the game fails, the cause is recorded: the game exited, the process handle lost its rights, the memory page's protection changed or it was released, or the value is no longer what was patched. If the handle lost its rights, HNAUnlocker opens the process once more with the same rights through the same documented call, after 1, 2, 5 and 10 seconds (about 18 s in all, once per session). If that works it checks every patch, re-applies only what is missing and carries on; otherwise the session fails. Nothing else is tried to regain access.
+
+**Degraded (0.5.0).** If restoring after a failure or a stop does not succeed while the game runs, the session becomes `degraded`: the status file stays non-final, lists what is still in the game under `leftover`, and restoring is retried after 1, 2, 5 and 10 s, then every 30 s. Forwarded commands get exit code 10 at once. The process exits only when restoring completes (exit 0 if it was asked to stop, otherwise 5 with `"restoreComplete": true`) or when the game exits (5, the patches end with the game).
+
+**Leftover patches (0.5.0).** If the game already holds an anti-fade wrapper left by an earlier session of this version, it is recognised byte for byte and taken over instead of installed a second time, and reported under `adopted`. Anything else at that entry is left untouched and anti-fade is reported unavailable. A frame-rate cap left by an earlier session is simply overwritten; its original value is then unknown, so stopping restores the value found at attach time.
+
+### Status file (format 2)
+
+Written atomically (a temporary file in the same folder is renamed over the old one) whenever something changes. `"final": true` means only that this process is about to exit; it is written once, last. The file is not deleted. Format 2 (0.5.0) adds the `degraded` state, `leftover`, `adopted`, `restoreComplete` and the structured fields of `error`; `--capabilities` reports the format as `statusFormat`.
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "app": "HNAUnlocker",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "pid": 1234,
   "sequence": 7,
   "updated": "2026-11-28T08:00:00.000Z",
@@ -82,14 +90,32 @@ Written atomically (a temporary file in the same folder is renamed over the old 
   "fps": { "requested": 144, "applied": 144 },
   "fov": { "requested": 5, "applied": 5, "status": "active", "error": null },
   "antiFade": { "requested": true, "applied": true, "status": "active", "error": null },
+  "leftover": [],
+  "adopted": ["antiFade"],
+  "restoreComplete": null,
   "error": null,
   "message": "…"
 }
 ```
 
-- `state`: `starting`, `waiting-for-game`, `attached` (game opened, waiting for it to load), `applied`, `stopping`, `stopped`, `game-exited` or `error`.
+A degraded session's error looks like this:
+
+```json
+"error": {
+  "code": "access-lost",
+  "cause": "handle-access-lost",
+  "win32": 5,
+  "operation": "read",
+  "feature": "frameCap",
+  "address": "UnityPlayer.dll+0x1A2B3C",
+  "message": "…"
+}
+```
+
+- `state`: `starting`, `waiting-for-game`, `attached` (game opened, waiting for it to load), `applied`, `stopping`, `stopped`, `game-exited`, `error` or `degraded` (patches still in the running game, restoring is being retried).
+- `leftover`: features still patched in the game because restoring them failed (`frameCap`, `fov`, `antiFade`). `adopted`: features taken over from an earlier session. `restoreComplete`: `true` when everything was restored after a failure, `null` when not applicable.
 - `fov.status` / `antiFade.status`: `off`, `pending`, `active` or `unavailable` (then `error` explains why). `applied` is `null` while the value is not confirmed.
-- `error`: `null`, or `{ "code": "<error code>", "message": "<localized text>" }`, where the code is an exit-code name or the finer `attach-failed` / `restore-incomplete`.
+- `error`: `null`, or an object with `code` (an exit-code name, or the finer `attach-failed`, `restore-incomplete` or `access-lost`), `cause` (`process-exited`, `handle-access-lost`, `page-protection-changed`, `page-released`, `value-changed` or `unknown`; `null` when not about memory access), `win32`, `operation` (`read`, `write`, `restore`), `feature` (`frameCap`, `fov`, `antiFade`), `address` (module + offset) and a localized `message`.
 - `exitCode`: set in the final snapshot only. `sequence` increases with every write.
 
 ### Exit codes
@@ -108,6 +134,9 @@ These values are stable; new codes are only ever added.
 | 7 | `refused` | The running instance refused or did not answer the forwarded command |
 | 8 | `not-elevated` | Administrator rights are required |
 | 9 | `not-running` | `--stop` with no running instance |
+| 10 | `session-degraded` | Answer to a forwarded command while patches wait for restoration (0.5.0) |
+
+`--capabilities` also lists `features` with the version each appeared in (`attach-running-game`, `adopt-leftover-patches`, `forward-to-attached-session`, `reopen-on-access-lost` and `degraded-state` since 0.5.0).
 
 ## Development
 

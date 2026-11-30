@@ -8,7 +8,8 @@ using System.Threading.Tasks;
 
 namespace HNAUnlocker.Core
 {
-    public readonly record struct RunningGame(uint Pid, string Path);
+    /// <summary>A running NexusAnima.exe; <see cref="StartTime"/> picks the newest when several match.</summary>
+    public readonly record struct RunningGame(uint Pid, string Path, DateTime? StartTime = null);
 
     /// <summary>The answer to a command forwarded from another HNAUnlocker invocation.</summary>
     public sealed record ControlReply(int ExitCode, string Message = null, bool ShowWindow = false);
@@ -17,22 +18,28 @@ namespace HNAUnlocker.Core
     {
         /// <summary>From start until the frame-rate cap is applied.</summary>
         public TimeSpan Game { get; init; } = TimeSpan.FromSeconds(CommandLineOptions.DefaultTimeoutSeconds);
-        /// <summary>For restoration after a stop, a timeout or a failure.</summary>
+        /// <summary>
+        /// For restoration after a stop, a timeout or a failure, while the session is not degraded.
+        /// A degraded session (patches confirmed still in the game) is kept until restored or the game exits.
+        /// </summary>
         public TimeSpan Restore { get; init; } = TimeSpan.FromSeconds(30);
         public TimeSpan Poll { get; init; } = TimeSpan.FromMilliseconds(100);
     }
 
     /// <summary>
     /// Runs one session without any UI: launch or attach, apply, then end when the game exits,
-    /// when <c>--stop</c> arrives, or with an error.  Every wait has a deadline, the status file
-    /// always gets a final snapshot, and success is reported only after the frame-rate cap was applied.
-    /// Settings are never saved in this mode.
+    /// when <c>--stop</c> arrives, or with an error.  Every wait has a deadline or ends with the
+    /// game, the status file always gets a final snapshot, and success is reported only after the
+    /// frame-rate cap was applied.  Settings are never saved in this mode.
     /// </summary>
     public sealed class HeadlessRunner
     {
+        private enum RequestKind { Values, Stop, SameGame }
+
         private sealed class Request
         {
             public CommandLineOptions Options { get; init; }
+            public RequestKind Kind { get; init; }
             public TaskCompletionSource<ControlReply> Reply { get; } =
                 new(TaskCreationOptions.RunContinuationsAsynchronously);
         }
@@ -45,6 +52,7 @@ namespace HNAUnlocker.Core
         private readonly StatusFile _status;
         private readonly HeadlessTimeouts _timeouts;
         private readonly Action<string> _log;
+        private readonly string _gamePath;
         private readonly ConcurrentQueue<Request> _requests = new();
         private readonly List<Request> _stopRequests = new();
         private StatusSnapshot _lastPublished;
@@ -52,6 +60,8 @@ namespace HNAUnlocker.Core
 
         public string FinalMessage { get; private set; }
         public string FinalErrorCode { get; private set; }
+        /// <summary>The process attached to, once chosen.</summary>
+        public uint ChosenPid { get; private set; }
 
         public HeadlessRunner(UnlockConfig config, CommandLineOptions options,
             Func<UnlockConfig, IUnlockSession> createSession, Func<IReadOnlyList<RunningGame>> findRunningGames,
@@ -65,15 +75,25 @@ namespace HNAUnlocker.Core
             _status = status;
             _timeouts = timeouts ?? new HeadlessTimeouts();
             _log = log;
+            _gamePath = _options.GamePath ?? _config.ProcessPath;
         }
 
         /// <summary>Thread-safe entry for commands forwarded by a second invocation.</summary>
         public Task<ControlReply> Submit(CommandLineOptions options)
         {
             if (_finished) return Task.FromResult(new ControlReply(ExitCodes.Refused, L10n.T("Cli.Headless.Ended")));
-            if (options == null || !(options.Stop || options.IsValueChangeOnly))
-                return Task.FromResult(new ControlReply(ExitCodes.Refused, L10n.T("Cli.Headless.RefusedForwarded")));
-            var request = new Request { Options = options };
+            RequestKind kind;
+            if (options == null) return Task.FromResult(new ControlReply(ExitCodes.Refused, L10n.T("Cli.Headless.RefusedForwarded")));
+            if (options.Stop) kind = RequestKind.Stop;
+            else if (options.IsValueChangeOnly) kind = RequestKind.Values;
+            // Another launch or attach for the same game: this session already holds it, so the values
+            // are applied here instead of starting a second session (since 0.5.0).
+            else if (options.Action != CommandLineAction.None && !options.ShowHelp && !options.PrintVersion
+                && !options.PrintCapabilities
+                && (options.GamePath == null || string.Equals(options.GamePath, _gamePath, StringComparison.OrdinalIgnoreCase)))
+                kind = RequestKind.SameGame;
+            else return Task.FromResult(new ControlReply(ExitCodes.Refused, L10n.T("Cli.Headless.RefusedForwarded")));
+            var request = new Request { Options = options, Kind = kind };
             _requests.Enqueue(request);
             // A request queued just as the run finished must still be answered.
             if (_finished) RejectQueued();
@@ -87,7 +107,7 @@ namespace HNAUnlocker.Core
             ApplyValues(_options, session: null);
             _config.UseMobileUI = false;
 
-            string game = _options.GamePath ?? _config.ProcessPath;
+            string game = _gamePath;
             if (!_gameExists(game))
                 return Finish(ExitCodes.GameNotFound, "game-not-found", L10n.T("Cli.Headless.GameNotFound", game ?? string.Empty),
                     StatusStates.Error, null);
@@ -102,9 +122,12 @@ namespace HNAUnlocker.Core
                 RunningGame[] matches = running.ToArray();
                 if (matches.Length == 0)
                     return Finish(ExitCodes.GameNotFound, "game-not-found", L10n.T("Cli.Headless.NoRunningGame"), StatusStates.Error, null);
+                RunningGame chosen = Newest(matches);
                 if (matches.Length > 1)
-                    return Finish(ExitCodes.GameNotFound, "game-not-found", L10n.T("Cli.Headless.SeveralRunningGames"), StatusStates.Error, null);
-                pid = matches[0].Pid;
+                    _log?.Invoke(L10n.T("Cli.Headless.ChoseNewest", chosen.Pid,
+                        string.Join(", ", matches.Where(m => m.Pid != chosen.Pid).Select(m => m.Pid))));
+                pid = chosen.Pid;
+                ChosenPid = pid;
             }
 
             IUnlockSession session;
@@ -124,37 +147,34 @@ namespace HNAUnlocker.Core
             while (true)
             {
                 DateTime now = DateTime.UtcNow;
-                DrainRequests(session, ref restoreDeadline);
                 SessionState state = session.State;
+                bool degraded = state == SessionState.Degraded;
+                DrainRequests(session, degraded, ref restoreDeadline);
                 if (state == SessionState.Active) applied = true;
                 bool stopping = restoreDeadline != null;
-                Publish(Snapshot(session, stopping ? StatusStates.Stopping : MapState(state)));
+                Publish(Snapshot(session, degraded ? StatusStates.Degraded : stopping ? StatusStates.Stopping : MapState(state)));
 
                 if (!session.IsRunning)
                 {
-                    if (timedOut)
+                    state = session.State;
+                    bool failed = session.Failure != SessionFailure.None;
+                    if (_stopRequests.Count > 0 && state is SessionState.Idle or SessionState.GameExited)
+                        return Finish(ExitCodes.Ok, null, L10n.T("Cli.Headless.Stopped"), StatusStates.Stopped, session);
+                    if (timedOut && !failed)
                         return Finish(ExitCodes.Timeout, "timeout", L10n.T("Cli.Headless.Timeout", (int)_timeouts.Game.TotalSeconds),
                             StatusStates.Error, session);
-                    if (_stopRequests.Count > 0)
-                    {
-                        bool restored = state == SessionState.Idle || state == SessionState.GameExited;
-                        return restored
-                            ? Finish(ExitCodes.Ok, null, L10n.T("Cli.Headless.Stopped"), StatusStates.Stopped, session)
-                            : Finish(ExitCodes.PatchFailed, "restore-incomplete", session.LastMessage, StatusStates.Error, session);
-                    }
                     switch (state)
                     {
+                        case SessionState.GameExited when failed:
+                            // The game took any leftover patches with it; the failure is still reported.
+                            return FinishFailure(session, StatusStates.GameExited);
                         case SessionState.GameExited when applied:
                             return Finish(ExitCodes.Ok, null, L10n.T("Cli.Headless.GameExited"), StatusStates.GameExited, session);
                         case SessionState.GameExited:
                             return Finish(ExitCodes.PatchFailed, "attach-failed", L10n.T("Cli.Headless.ExitedBeforeApplied"),
                                 StatusStates.Error, session);
                         case SessionState.Failed:
-                        {
-                            SessionFailure failure = session.Failure == SessionFailure.None ? SessionFailure.PatchFailed : session.Failure;
-                            return Finish(ExitCodes.FromFailure(failure), ExitCodes.ErrorCodeOf(failure), session.LastMessage,
-                                StatusStates.Error, session);
-                        }
+                            return FinishFailure(session, StatusStates.Error);
                         default:
                             return applied
                                 ? Finish(ExitCodes.Ok, null, L10n.T("Cli.Headless.Stopped"), StatusStates.Stopped, session)
@@ -162,17 +182,26 @@ namespace HNAUnlocker.Core
                     }
                 }
 
-                // Restoration is bounded: the worker keeps retrying, but this process stops waiting.
-                if (restoreDeadline is DateTime deadline && now >= deadline)
-                    return Finish(ExitCodes.PatchFailed, "restore-incomplete", L10n.T("Cli.Headless.RestoreIncomplete"),
-                        StatusStates.Error, session);
-                if (state == SessionState.Failed)
+                if (degraded)
                 {
-                    failedSince ??= now;
-                    if (now - failedSince.Value >= _timeouts.Restore)
-                        return Finish(ExitCodes.PatchFailed, "restore-incomplete", session.LastMessage, StatusStates.Error, session);
+                    // Patches are confirmed inside the running game: stay, keep reporting, and let the
+                    // session retry restoring until it succeeds or the game exits.
+                    failedSince = null;
                 }
-                if (!applied && !stopping && now >= gameDeadline)
+                else
+                {
+                    // A worker that is neither done nor degraded after the restore window is stuck; stop waiting.
+                    if (restoreDeadline is DateTime deadline && now >= deadline)
+                        return Finish(ExitCodes.PatchFailed, "restore-incomplete", L10n.T("Cli.Headless.RestoreIncomplete"),
+                            StatusStates.Error, session);
+                    if (state == SessionState.Failed)
+                    {
+                        failedSince ??= now;
+                        if (now - failedSince.Value >= _timeouts.Restore)
+                            return Finish(ExitCodes.PatchFailed, "restore-incomplete", session.LastMessage, StatusStates.Error, session);
+                    }
+                }
+                if (!applied && !stopping && !degraded && now >= gameDeadline)
                 {
                     timedOut = true;
                     _log?.Invoke(L10n.T("Cli.Headless.Timeout", (int)_timeouts.Game.TotalSeconds));
@@ -183,11 +212,36 @@ namespace HNAUnlocker.Core
             }
         }
 
-        private void DrainRequests(IUnlockSession session, ref DateTime? restoreDeadline)
+        internal static RunningGame Newest(IReadOnlyList<RunningGame> games) =>
+            games.OrderByDescending(g => g.StartTime ?? DateTime.MinValue).ThenByDescending(g => g.Pid).First();
+
+        private int FinishFailure(IUnlockSession session, string state)
         {
+            SessionFailure failure = session.Failure == SessionFailure.None ? SessionFailure.PatchFailed : session.Failure;
+            string code = session.Error?.Code ?? ExitCodes.ErrorCodeOf(failure);
+            return Finish(ExitCodes.FromFailure(failure), code, session.Error?.Message ?? session.LastMessage, state, session);
+        }
+
+        private void DrainRequests(IUnlockSession session, bool degraded, ref DateTime? restoreDeadline)
+        {
+            if (degraded)
+            {
+                // A --stop that was waiting for restoration learns at once that it is degraded; it still
+                // counts as "asked to stop" for the exit code once restoration completes.
+                foreach (Request stop in _stopRequests)
+                    stop.Reply.TrySetResult(new ControlReply(ExitCodes.SessionDegraded,
+                        L10n.T("Cli.Headless.Degraded", string.Join(", ", session.Leftovers))));
+            }
             while (_requests.TryDequeue(out Request request))
             {
-                if (request.Options.Stop)
+                if (degraded)
+                {
+                    // Nothing can be changed or stopped while patches wait for restoration: answer at once.
+                    request.Reply.TrySetResult(new ControlReply(ExitCodes.SessionDegraded,
+                        L10n.T("Cli.Headless.Degraded", string.Join(", ", session.Leftovers))));
+                    continue;
+                }
+                if (request.Kind == RequestKind.Stop)
                 {
                     _stopRequests.Add(request);
                     if (restoreDeadline == null)
@@ -203,32 +257,28 @@ namespace HNAUnlocker.Core
                     request.Reply.TrySetResult(new ControlReply(ExitCodes.Refused, L10n.T("Cli.Headless.Stopping")));
                     continue;
                 }
-                ApplyValues(request.Options, session);
-                request.Reply.TrySetResult(new ControlReply(ExitCodes.Ok, L10n.T("Cli.Headless.ValuesApplied")));
+                ApplyValues(request.Options, session, valuesOnly: true);
+                request.Reply.TrySetResult(request.Kind == RequestKind.SameGame
+                    ? new ControlReply(ExitCodes.Ok, L10n.T("Cli.Headless.AlreadyAttached", session.Pid))
+                    : new ControlReply(ExitCodes.Ok, L10n.T("Cli.Headless.ValuesApplied")));
             }
         }
 
-        private void ApplyValues(CommandLineOptions options, IUnlockSession session)
+        private void ApplyValues(CommandLineOptions options, IUnlockSession session, bool valuesOnly = false)
         {
-            if (options.Fps is int fps) _config.TargetFramerate = fps;
+            UnlockConfig target = session?.Config ?? _config;
+            if (options.Fps is int fps) { _config.TargetFramerate = fps; target.TargetFramerate = fps; }
             if (options.Fov is double fov)
             {
-                _config.FovDelta = fov;
+                _config.FovDelta = fov; target.FovDelta = fov;
                 session?.ApplyFov();
             }
             if (options.AntiFade is bool antiFade)
             {
-                _config.DisableCameraFade = antiFade;
+                _config.DisableCameraFade = antiFade; target.DisableCameraFade = antiFade;
                 session?.ApplyAntiFade();
             }
-            if (options.GameArguments.Count > 0) _config.GameArguments = options.GameArguments.ToArray();
-            // A running session reads the live config object it was created with.
-            if (session != null && !ReferenceEquals(session.Config, _config))
-            {
-                if (options.Fps is int f) session.Config.TargetFramerate = f;
-                if (options.Fov is double d) session.Config.FovDelta = d;
-                if (options.AntiFade is bool a) session.Config.DisableCameraFade = a;
-            }
+            if (!valuesOnly && options.GameArguments.Count > 0) _config.GameArguments = options.GameArguments.ToArray();
         }
 
         internal static string MapState(SessionState state) => state switch
@@ -238,6 +288,7 @@ namespace HNAUnlocker.Core
             SessionState.Active => StatusStates.Applied,
             SessionState.GameExited => StatusStates.GameExited,
             SessionState.Failed => StatusStates.Error,
+            SessionState.Degraded => StatusStates.Degraded,
             _ => StatusStates.Starting
         };
 
@@ -256,6 +307,8 @@ namespace HNAUnlocker.Core
             else if (!antiFade && session?.AntiFadeInstalled != true) antiFadeStatus = FeatureStates.Off;
             else if (active && antiFade && session.AntiFadeInstalled) antiFadeStatus = FeatureStates.Active;
             else antiFadeStatus = FeatureStates.Pending;
+            SessionError error = session?.Error;
+            bool showError = error != null && (state == StatusStates.Error || state == StatusStates.Degraded);
             return new StatusSnapshot
             {
                 State = state,
@@ -270,6 +323,15 @@ namespace HNAUnlocker.Core
                 AppliedAntiFade = antiFadeStatus == FeatureStates.Active ? true : antiFadeStatus == FeatureStates.Off ? false : null,
                 AntiFadeStatus = antiFadeStatus,
                 AntiFadeError = string.IsNullOrEmpty(session?.AntiFadeError) ? null : session.AntiFadeError,
+                Leftover = session == null ? "" : string.Join(",", session.Leftovers),
+                Adopted = session == null ? "" : string.Join(",", session.Adopted),
+                ErrorCode = showError ? error.Code : null,
+                ErrorMessage = showError ? error.Message : null,
+                ErrorCause = showError ? error.Cause : null,
+                ErrorWin32 = showError ? error.Win32 : null,
+                ErrorOperation = showError ? error.Operation : null,
+                ErrorFeature = showError ? error.Feature : null,
+                ErrorAddress = showError ? error.Address : null,
                 Message = string.IsNullOrEmpty(session?.LastMessage) ? null : session.LastMessage,
             };
         }
@@ -285,18 +347,33 @@ namespace HNAUnlocker.Core
             if (_status.Write(snapshot, DateTimeOffset.UtcNow)) _lastPublished = snapshot;
         }
 
+        /// <summary>
+        /// Writes the final snapshot (<c>final: true</c> means this process is about to exit) and
+        /// answers every waiting request.
+        /// </summary>
         private int Finish(int exitCode, string errorCode, string message, string state, IUnlockSession session)
         {
             _finished = true;
             FinalMessage = message;
             FinalErrorCode = errorCode;
+            SessionError detail = session?.Error;
+            bool detailed = errorCode != null && detail != null && detail.Code == errorCode;
+            bool failedSession = session != null && session.Failure != SessionFailure.None;
             StatusSnapshot snapshot = Snapshot(session, state) with
             {
                 Final = true,
                 ExitCode = exitCode,
                 ErrorCode = errorCode,
                 ErrorMessage = errorCode == null ? null : message,
+                ErrorCause = detailed ? detail.Cause : null,
+                ErrorWin32 = detailed ? detail.Win32 : null,
+                ErrorOperation = detailed ? detail.Operation : null,
+                ErrorFeature = detailed ? detail.Feature : null,
+                ErrorAddress = detailed ? detail.Address : null,
                 Message = message,
+                // Leftovers end with the game or with a completed restore; only an abandoned wait keeps them.
+                Leftover = errorCode == "restore-incomplete" && session != null ? string.Join(",", session.Leftovers) : "",
+                RestoreComplete = failedSession && state != StatusStates.GameExited ? session.RestoreComplete : null,
             };
             Published?.Invoke(snapshot);
             // The final snapshot matters most: allow a few extra attempts.
@@ -313,7 +390,7 @@ namespace HNAUnlocker.Core
         private void RejectQueued()
         {
             while (_requests.TryDequeue(out Request request))
-                request.Reply.TrySetResult(request.Options.Stop
+                request.Reply.TrySetResult(request.Kind == RequestKind.Stop
                     ? new ControlReply(ExitCodes.Ok, L10n.T("Cli.Headless.Ended"))
                     : new ControlReply(ExitCodes.Refused, L10n.T("Cli.Headless.Ended")));
         }
@@ -327,7 +404,15 @@ namespace HNAUnlocker.Core
                 try
                 {
                     var module = TargetProcess.FindMainModule(pid);
-                    if (!string.IsNullOrWhiteSpace(module.Path)) games.Add(new RunningGame(pid, Path.GetFullPath(module.Path)));
+                    if (string.IsNullOrWhiteSpace(module.Path)) continue;
+                    DateTime? started = null;
+                    try
+                    {
+                        using var process = System.Diagnostics.Process.GetProcessById((int)pid);
+                        started = process.StartTime.ToUniversalTime();
+                    }
+                    catch (Exception) { /* Unknown start time: sorted as oldest. */ }
+                    games.Add(new RunningGame(pid, Path.GetFullPath(module.Path), started));
                 }
                 catch (Exception) { /* An inaccessible process is not a candidate. */ }
             }

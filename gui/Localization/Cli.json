@@ -412,5 +412,143 @@
     "en-US": "Headless session ended with exit code {0} ({1}): {2}",
     "ja-JP": "ヘッドレスセッションが終了コード {0}（{1}）で終了しました：{2}",
     "ko-KR": "헤드리스 세션이 종료 코드 {0}({1})로 끝났습니다: {2}"
+  },
+  "Cli.Headless.AlreadyAttached": {
+    "zh-CN": "此游戏已由正在运行的会话（PID {0}）连接；新的值已应用到该会话。",
+    "en-US": "This game is already attached by the running session (PID {0}); the new values were applied to it.",
+    "ja-JP": "このゲームは実行中のセッション（PID {0}）が既に接続しています。新しい値をそのセッションに適用しました。",
+    "ko-KR": "이 게임은 실행 중인 세션(PID {0})이 이미 연결되어 있습니다. 새 값을 해당 세션에 적용했습니다."
+  },
+  "Cli.Headless.ChoseNewest": {
+    "zh-CN": "有多个匹配的游戏进程，已选择最新的 PID {0}（其他：{1}）。",
+    "en-US": "Several matching game processes are running; chose the newest, PID {0} (others: {1}).",
+    "ja-JP": "一致するゲームプロセスが複数あるため、最新の PID {0} を選びました（その他：{1}）。",
+    "ko-KR": "일치하는 게임 프로세스가 여러 개라 가장 최근의 PID {0}을(를) 선택했습니다(나머지: {1})."
+  },
+  "Cli.Headless.Degraded": {
+    "zh-CN": "会话处于降级状态：游戏中仍有未还原的修改（{0}），正在重试还原；现在无法更改或停止。",
+    "en-US": "The session is degraded: changes are still in the game ({0}) and restoring is being retried; nothing can be changed or stopped now.",
+    "ja-JP": "セッションは縮退状態です。ゲームに変更が残っており（{0}）、復元を再試行中のため、今は変更も停止もできません。",
+    "ko-KR": "세션이 저하 상태입니다. 게임에 변경이 남아 있고({0}) 복원을 다시 시도하는 중이라 지금은 변경하거나 중지할 수 없습니다."
+  },
+  "Runtime.AntiFade.LeftoverFound": {
+    "zh-CN": "发现之前会话留下的防淡出包装代码（{0}），将接管而不是再次安装。",
+    "en-US": "Found an anti-fade wrapper left by an earlier session ({0}); taking it over instead of installing a second one.",
+    "ja-JP": "以前のセッションが残したフェード防止のラッパー（{0}）を見つけました。2 つ目を入れずに引き継ぎます。",
+    "ko-KR": "이전 세션이 남긴 페이드 방지 래퍼({0})를 발견했습니다. 새로 설치하지 않고 이어받습니다."
+  },
+  "Runtime.AntiFade.LeftoverUnrecognised": {
+    "zh-CN": "防淡出入口已被修改，但不是此版本 HNAUnlocker 留下的包装代码；为安全起见不作更改。",
+    "en-US": "The anti-fade entry is already modified, but not by a wrapper this HNAUnlocker version recognises; it is left untouched.",
+    "ja-JP": "フェード防止の入口は既に変更されていますが、このバージョンの HNAUnlocker が認識できるラッパーではないため、変更しません。",
+    "ko-KR": "페이드 방지 진입점이 이미 변경되어 있지만 이 버전의 HNAUnlocker가 인식하는 래퍼가 아니어서 건드리지 않습니다."
+  },
+  "Runtime.Feature.frameCap": {
+    "zh-CN": "帧率上限",
+    "en-US": "frame rate cap",
+    "ja-JP": "フレームレート上限",
+    "ko-KR": "프레임 제한"
+  },
+  "Runtime.Feature.fov": {
+    "zh-CN": "视野调整",
+    "en-US": "FOV adjustment",
+    "ja-JP": "視野角の調整",
+    "ko-KR": "시야각 조정"
+  },
+  "Runtime.Feature.antiFade": {
+    "zh-CN": "防止角色淡出",
+    "en-US": "anti-fade",
+    "ja-JP": "キャラクターのフェード防止",
+    "ko-KR": "캐릭터 페이드 방지"
+  },
+  "Runtime.Session.AccessLost": {
+    "zh-CN": "失去对游戏进程的访问（{0}，{1}，Win32 错误 {2}）；将按原有权限重新打开进程，最多尝试约 18 秒。",
+    "en-US": "Lost access to the game process ({0} at {1}, Win32 error {2}); reopening it with the original rights for up to about 18 seconds.",
+    "ja-JP": "ゲームプロセスへのアクセスを失いました（{0}、{1}、Win32 エラー {2}）。元の権限で約 18 秒まで開き直します。",
+    "ko-KR": "게임 프로세스에 대한 접근을 잃었습니다({0}, {1}, Win32 오류 {2}). 원래 권한으로 최대 약 18초 동안 다시 엽니다."
+  },
+  "Runtime.Session.AccessRestored": {
+    "zh-CN": "已在 {0} 秒后恢复访问，正在检查各项修改。",
+    "en-US": "Access restored after {0} s; checking every patch.",
+    "ja-JP": "{0} 秒後にアクセスが戻りました。各変更を確認しています。",
+    "ko-KR": "{0}초 후 접근이 복구되었습니다. 각 변경을 확인하는 중입니다."
+  },
+  "Runtime.Session.ReopenFailed": {
+    "zh-CN": "重新打开游戏进程失败（第 {0}/{1} 次，Win32 错误 {2}）。",
+    "en-US": "Reopening the game process failed (attempt {0} of {1}, Win32 error {2}).",
+    "ja-JP": "ゲームプロセスを開き直せませんでした（{0}/{1} 回目、Win32 エラー {2}）。",
+    "ko-KR": "게임 프로세스를 다시 열지 못했습니다({0}/{1}번째, Win32 오류 {2})."
+  },
+  "Runtime.Session.AccessNotRestored": {
+    "zh-CN": "{0} 秒内未能恢复访问，不再尝试其他方式。",
+    "en-US": "Access was not restored within {0} s; no other way in is tried.",
+    "ja-JP": "{0} 秒以内にアクセスは戻りませんでした。ほかの方法は試しません。",
+    "ko-KR": "{0}초 안에 접근이 복구되지 않았습니다. 다른 방법은 시도하지 않습니다."
+  },
+  "Runtime.Session.ReappliedAfterReopen": {
+    "zh-CN": "已重新应用丢失的修改：{0}。",
+    "en-US": "Re-applied a missing patch: {0}.",
+    "ja-JP": "失われていた変更を再適用しました：{0}。",
+    "ko-KR": "누락된 변경을 다시 적용했습니다: {0}."
+  },
+  "Runtime.Session.PatchMissingAfterReopen": {
+    "zh-CN": "重新打开后发现此修改已不在游戏中。",
+    "en-US": "After reopening, this patch is no longer in the game.",
+    "ja-JP": "開き直した後、この変更はゲームから消えていました。",
+    "ko-KR": "다시 연 뒤 이 변경이 게임에 더 이상 없습니다."
+  },
+  "Runtime.Session.Degraded": {
+    "zh-CN": "还原未完成，游戏中仍有：{0}。将保留资源并按间隔重试，直到还原完成或游戏退出。",
+    "en-US": "Restoring did not finish; still in the game: {0}. Keeping resources and retrying on a backoff until restored or the game exits.",
+    "ja-JP": "復元が完了していません。ゲームに残っているもの：{0}。復元できるかゲームが終了するまで、間隔を空けて再試行します。",
+    "ko-KR": "복원이 끝나지 않았습니다. 게임에 남아 있는 것: {0}. 복원되거나 게임이 종료될 때까지 간격을 두고 다시 시도합니다."
+  },
+  "Runtime.Session.RestoreCompleted": {
+    "zh-CN": "之前未完成的还原现已完成。",
+    "en-US": "The pending restoration has now completed.",
+    "ja-JP": "保留されていた復元が完了しました。",
+    "ko-KR": "보류 중이던 복원이 완료되었습니다."
+  },
+  "Runtime.Session.FailureCause": {
+    "zh-CN": "{0}（原因：{1}）",
+    "en-US": "{0} (cause: {1})",
+    "ja-JP": "{0}（原因：{1}）",
+    "ko-KR": "{0} (원인: {1})"
+  },
+  "Runtime.Session.AntiFadeAdopted": {
+    "zh-CN": "已接管之前会话留下的防淡出包装代码（{0}）。",
+    "en-US": "Took over the anti-fade wrapper left by an earlier session ({0}).",
+    "ja-JP": "以前のセッションのフェード防止ラッパーを引き継ぎました（{0}）。",
+    "ko-KR": "이전 세션이 남긴 페이드 방지 래퍼를 이어받았습니다({0})."
+  },
+  "Runtime.Cause.process-exited": {
+    "zh-CN": "游戏进程已退出",
+    "en-US": "the game process exited",
+    "ja-JP": "ゲームプロセスが終了した",
+    "ko-KR": "게임 프로세스가 종료됨"
+  },
+  "Runtime.Cause.handle-access-lost": {
+    "zh-CN": "进程句柄失去了访问权限",
+    "en-US": "the process handle lost its access rights",
+    "ja-JP": "プロセスハンドルがアクセス権を失った",
+    "ko-KR": "프로세스 핸들이 접근 권한을 잃음"
+  },
+  "Runtime.Cause.page-protection-changed": {
+    "zh-CN": "内存页的保护属性已改变",
+    "en-US": "the memory page's protection changed",
+    "ja-JP": "メモリページの保護属性が変わった",
+    "ko-KR": "메모리 페이지의 보호 속성이 바뀜"
+  },
+  "Runtime.Cause.page-released": {
+    "zh-CN": "内存页已被释放",
+    "en-US": "the memory page was released",
+    "ja-JP": "メモリページが解放された",
+    "ko-KR": "메모리 페이지가 해제됨"
+  },
+  "Runtime.Cause.value-changed": {
+    "zh-CN": "该地址的值已不是修改时的内容",
+    "en-US": "the address no longer holds what was patched",
+    "ja-JP": "アドレスの値が変更時の内容ではなくなった",
+    "ko-KR": "주소의 값이 변경했던 내용이 아님"
   }
 }

@@ -44,6 +44,8 @@ namespace HNAUnlocker.Core
         private ulong _region, _entry, _cameraBaseline, _otherBaseline;
         private bool _published, _enabled, _disposed;
         public bool IsInstalled => _enabled && _entryPatch?.IsInstalled == true;
+        /// <summary>The wrapper came from an earlier session and was taken over instead of installed.</summary>
+        public bool Adopted { get; private set; }
         public string LastError { get; private set; }
         public ulong WrapperAddress => _region == 0 ? 0 : checked(_region + CodeOffset);
         public ulong GatewayAddress => _region == 0 ? 0 : checked(_region + GatewayOffset);
@@ -69,14 +71,21 @@ namespace HNAUnlocker.Core
                 }
                 if (_entryPatch?.WasPublished == true && !Remove(log)) return false;
                 _resolved ??= CameraFadeResolver.Resolve(_build.AssemblyImage, log);
-                CameraFadeResolver.VerifyLive(_proc, _build, _resolved);
                 _entry = checked(_build.AssemblyBase + _resolved.Helper.Rva);
                 if (!_resolved.Helper.Code.AsSpan(0, Prologue.Length).SequenceEqual(Prologue))
                     throw new NotSupportedException(L10n.T("Runtime.AntiFade.UnsupportedEntry"));
+                // A leftover wrapper from an earlier session is taken over, never installed twice; the
+                // live structure check then expects exactly that wrapper's entry jump.
+                byte[] liveEntry = _region == 0 && _entryPatch == null ? AdoptLeftover(log) : OwnLiveEntry();
+                CameraFadeResolver.VerifyLive(_proc, _build, _resolved, liveEntry);
                 if (_region == 0) PrepareRegion();
-                _unwind ??= new RemoteFunctionTable(_proc, GatewayAddress, _gateway, GatewayUnwind);
-                try { _unwind.Register(); }
-                finally { _published |= _unwind.MustRetainGateway; }
+                if (!Adopted)
+                {
+                    // The earlier session's unwind registration still covers an adopted gateway.
+                    _unwind ??= new RemoteFunctionTable(_proc, GatewayAddress, _gateway, GatewayUnwind);
+                    try { _unwind.Register(); }
+                    finally { _published |= _unwind.MustRetainGateway; }
+                }
                 _entryPatch ??= new ExecutableEntryPatch(_proc, _entry, Prologue);
                 _cameraBaseline = _proc.ReadUInt64(_region + CameraCallsOffset);
                 _otherBaseline = _proc.ReadUInt64(_region + OtherCallsOffset);
@@ -108,6 +117,95 @@ namespace HNAUnlocker.Core
             }
         }
 
+        /// <summary>Entry bytes to expect live when this patcher's own jump is currently published.</summary>
+        private byte[] OwnLiveEntry()
+        {
+            if (_region == 0) return null;
+            byte[] word = ExecutableEntryPatch.BuildEntryWord(_entry, WrapperAddress);
+            byte[] live = _proc.Read(_entry, word.Length);
+            return live != null && live.AsSpan().SequenceEqual(word) ? word : null;
+        }
+
+        /// <summary>
+        /// Recognises a wrapper left in this process by an earlier HNAUnlocker session and takes it
+        /// over.  Only a byte-exact match of this version's entry jump, state page, wrapper and gateway
+        /// is accepted; anything else at the entry is refused and left untouched.
+        /// </summary>
+        private byte[] AdoptLeftover(Action<string> log)
+        {
+            byte[] live = _proc.Read(_entry, Prologue.Length)
+                ?? throw new InvalidOperationException(L10n.T("Resolver.EntryPatch.CannotReadEntry"));
+            if (live.AsSpan().SequenceEqual(Prologue)) return null;
+            ulong? parsed = ParseOwnEntry(_entry, live);
+            if (parsed is not ulong wrapper)
+                throw new NotSupportedException(L10n.T("Runtime.AntiFade.EntryOwnedByOther"));
+            ulong region = wrapper - CodeOffset;
+            byte[] expectedWrapper = BuildWrapper(wrapper, region, Guards());
+            byte[] expectedGateway = BuildGateway(region + GatewayOffset, _entry, Prologue);
+            if (!LeftoverMatches(region, _proc.Read(region, GatewayPointerOffset + 8),
+                    _proc.Read(wrapper, expectedWrapper.Length), _proc.Read(region + GatewayOffset, expectedGateway.Length),
+                    expectedWrapper, expectedGateway))
+                throw new NotSupportedException(L10n.T("Runtime.AntiFade.LeftoverUnrecognised"));
+            _region = region;
+            _gateway = expectedGateway;
+            _published = true;
+            Adopted = true;
+            _entryPatch = ExecutableEntryPatch.AdoptPublished(_proc, _entry, Prologue, wrapper);
+            log?.Invoke(L10n.T("Runtime.AntiFade.LeftoverFound", "0x" + wrapper.ToString("X")));
+            return live.AsSpan(0, 8).ToArray();
+        }
+
+        private List<(ulong Address, byte Mask)> Guards()
+        {
+            var guards = new List<(ulong Address, byte Mask)>();
+            foreach (var g in _resolved.HotfixGuards)
+                guards.Add((checked(_build.AssemblyBase + g.Rva), g.Mask));
+            return guards;
+        }
+
+        /// <summary>The wrapper address if <paramref name="live"/> is this version's entry jump, else null.</summary>
+        internal static ulong? ParseOwnEntry(ulong entry, byte[] live)
+        {
+            if (live == null || live.Length < Prologue.Length || live[0] != 0xE9
+                || live[5] != 0x0F || live[6] != 0x1F || live[7] != 0x00
+                || !live.AsSpan(8, Prologue.Length - 8).SequenceEqual(Prologue.AsSpan(8)))
+                return null;
+            long target = checked((long)entry + 5 + BitConverter.ToInt32(live, 1));
+            if (target <= CodeOffset || (target - CodeOffset) % 0x1000 != 0) return null;
+            return (ulong)target;
+        }
+
+        /// <summary>True only when the state page, wrapper and gateway are exactly what this version writes.</summary>
+        internal static bool LeftoverMatches(ulong region, byte[] state, byte[] wrapper, byte[] gateway,
+            byte[] expectedWrapper, byte[] expectedGateway)
+        {
+            return state != null && state.Length >= GatewayPointerOffset + 8
+                && BitConverter.ToSingle(state, OneOffset) == 1.0f
+                && BitConverter.ToUInt64(state, GatewayPointerOffset) == region + GatewayOffset
+                && wrapper != null && wrapper.AsSpan().SequenceEqual(expectedWrapper)
+                && gateway != null && gateway.AsSpan().SequenceEqual(expectedGateway);
+        }
+
+        /// <summary>
+        /// After a reopen: true when the entry still jumps to this wrapper; a cleared enable flag is
+        /// written again.  False means the patch is gone and must not be assumed.
+        /// </summary>
+        public bool VerifyInstalled(out bool reenabled)
+        {
+            reenabled = false;
+            if (!IsInstalled) return false;
+            try { RequireOwnedEntry(); }
+            catch (InvalidOperationException) { return false; }
+            byte[] enabled = _proc.Read(_region + EnabledOffset, 1);
+            if (enabled == null) return false;
+            if (enabled[0] != 1)
+            {
+                if (!_proc.WriteData(_region + EnabledOffset, new byte[] { 1 })) return false;
+                reenabled = true;
+            }
+            return true;
+        }
+
         private void PrepareRegion()
         {
             _region = _proc.AllocateNear(_entry, AllocationSize);
@@ -116,10 +214,7 @@ namespace HNAUnlocker.Core
             {
                 _ = ExecutableEntryPatch.BuildEntryWord(_entry, WrapperAddress);
                 byte[] gateway = BuildGateway(GatewayAddress, _entry, Prologue);
-                var guards = new List<(ulong Address, byte Mask)>();
-                foreach (var g in _resolved.HotfixGuards)
-                    guards.Add((checked(_build.AssemblyBase + g.Rva), g.Mask));
-                byte[] wrapper = BuildWrapper(WrapperAddress, _region, guards);
+                byte[] wrapper = BuildWrapper(WrapperAddress, _region, Guards());
                 if (wrapper.Length > GatewayOffset - CodeOffset || gateway.Length > 0x100)
                     throw new InvalidOperationException(L10n.T("Runtime.AntiFade.WrapperPageOverflow"));
                 var state = new byte[0x1000];

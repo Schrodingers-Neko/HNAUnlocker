@@ -54,24 +54,32 @@
 每个 Windows 会话只运行一个 HNAUnlocker（互斥体 `HNAUnlocker`）。再次调用时，命令行会通过只允许已提升进程连接的命名管道交给正在运行的实例，等待其答复，并以该实例给出的结果退出：
 
 - **窗口实例：** 值的效果等同于在窗口中修改；`--launch`/`--attach` 会启动会话，若会话已在运行则退出代码为 7；`--stop` 会还原并关闭窗口（成功为 0，还原失败为 5）；`--headless` 会被拒绝（退出代码 7）。
-- **无界面实例：** 只接受 `--fps`、`--fov`、`--anti-fade`（立即生效，退出代码 0）和 `--stop`（还原后无界面进程退出，调用方得到 0 或 5）；其他命令一律拒绝（退出代码 7）。
+- **无界面实例：** 接受 `--fps`、`--fov`、`--anti-fade`（立即生效，退出代码 0）和 `--stop`（还原后无界面进程退出，调用方得到 0 或 5）。自 0.5.0 起，针对同一游戏（`--game` 相同或未指定）的另一次 `--headless --launch`/`--attach` 不会再开启第二个会话：其值会被应用并以 0 退出；针对其他游戏的则以 7 拒绝。会话处于降级状态时，所有转发的命令都会立即得到退出代码 10。
 - 没有实例运行时使用 `--stop`，退出代码为 9。
 
 ### 无界面模式
 
 `HNAUnlocker.exe --headless --launch --game <路径> --fps 144 --status-file C:\…\status.json --timeout 180 [-- <游戏参数>]`
 
-进程会启动游戏（或使用 `--attach` 连接已运行的游戏；有多个客户端运行时须指定 `--game`），应用修改并持续运行到游戏退出。所有等待都有上限：若帧率上限未在 `--timeout` 秒内生效，会话会被停止并以退出代码 4 结束；停止、超时或失败后的还原最多等待 30 秒，否则以退出代码 5 结束。只有帧率上限确实生效后才会报告成功（0）。FOV 与抗淡出在状态文件中分别报告；当前游戏版本不支持某项功能时不会中止会话。强行结束进程会跳过还原，请使用 `--stop` 结束会话。
+进程会启动游戏，或使用 `--attach` 连接已在运行的游戏（例如由官方启动器打开的），应用修改并持续运行到游戏退出。`--attach` 使用路径与 `--game` 相符的 `NexusAnima.exe`；有多个符合时选择最新启动的并记录其 PID，一个都没有时立即以 3 退出。仍在加载的游戏会在 `--timeout` 内等待。
 
-### 状态文件（格式 1）
+所有等待都有上限：若帧率上限未在 `--timeout` 秒内生效，会话会被停止并以退出代码 4 结束。只有帧率上限确实生效后才会报告成功（0）。FOV 与抗淡出在状态文件中分别报告；当前游戏版本不支持某项功能时不会中止会话。强行结束进程会跳过还原，请使用 `--stop` 结束会话。
 
-每当状态变化时以原子方式写入（先写入同一文件夹中的临时文件，再重命名覆盖旧文件），进程退出前会最后写入一次 `"final": true`。文件不会被删除。
+**失去访问（0.5.0）。** 读写游戏失败时会记录原因：游戏已退出、进程句柄失去权限、内存页保护属性改变或已被释放，或地址中的值已不是修改时的内容。若是句柄失去权限，HNAUnlocker 会以相同权限、通过相同的公开 API 再打开一次进程，分别在 1、2、5、10 秒后尝试（共约 18 秒，每个会话仅一次）。成功则检查每项修改，只重新应用缺失的部分并继续；否则会话失败。不会尝试任何其他方式重新获得访问。
+
+**降级（0.5.0）。** 若失败或停止后的还原在游戏运行期间未能完成，会话进入 `degraded`：状态文件保持非最终状态，在 `leftover` 中列出仍留在游戏中的修改，并在 1、2、5、10 秒后、之后每 30 秒重试还原。转发的命令会立即得到退出代码 10。进程只会在还原完成（若曾被要求停止则为 0，否则为 5 且 `"restoreComplete": true`）或游戏退出（5，修改随游戏结束）时退出。
+
+**遗留修改（0.5.0）。** 若游戏中已有同一版本之前会话留下的抗淡出包装代码，会逐字节识别并接管，而不是再安装一份，并在 `adopted` 中报告。该入口处的其他任何内容都不会被改动，抗淡出会报告为不可用。之前会话留下的帧率上限会被直接覆盖；其原始值随之未知，因此停止时会还原为连接时读到的值。
+
+### 状态文件（格式 2）
+
+每当状态变化时以原子方式写入（先写入同一文件夹中的临时文件，再重命名覆盖旧文件）。`"final": true` 只表示本进程即将退出，且只在最后写入一次。文件不会被删除。格式 2（0.5.0）新增 `degraded` 状态、`leftover`、`adopted`、`restoreComplete` 以及 `error` 的结构化字段；`--capabilities` 以 `statusFormat` 报告格式版本。
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "app": "HNAUnlocker",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "pid": 1234,
   "sequence": 7,
   "updated": "2026-11-28T08:00:00.000Z",
@@ -82,14 +90,32 @@
   "fps": { "requested": 144, "applied": 144 },
   "fov": { "requested": 5, "applied": 5, "status": "active", "error": null },
   "antiFade": { "requested": true, "applied": true, "status": "active", "error": null },
+  "leftover": [],
+  "adopted": ["antiFade"],
+  "restoreComplete": null,
   "error": null,
   "message": "…"
 }
 ```
 
-- `state`：`starting`、`waiting-for-game`、`attached`（已打开游戏进程，等待加载）、`applied`、`stopping`、`stopped`、`game-exited` 或 `error`。
+降级会话的 `error` 示例：
+
+```json
+"error": {
+  "code": "access-lost",
+  "cause": "handle-access-lost",
+  "win32": 5,
+  "operation": "read",
+  "feature": "frameCap",
+  "address": "UnityPlayer.dll+0x1A2B3C",
+  "message": "…"
+}
+```
+
+- `state`：`starting`、`waiting-for-game`、`attached`（已打开游戏进程，等待加载）、`applied`、`stopping`、`stopped`、`game-exited`、`error` 或 `degraded`（修改仍在运行中的游戏里，正在重试还原）。
+- `leftover`：因还原失败而仍留在游戏中的功能（`frameCap`、`fov`、`antiFade`）。`adopted`：从之前会话接管的功能。`restoreComplete`：失败后全部还原完成时为 `true`，不适用时为 `null`。
 - `fov.status` / `antiFade.status`：`off`、`pending`、`active` 或 `unavailable`（此时 `error` 说明原因）。值尚未确认时 `applied` 为 `null`。
-- `error`：`null`，或 `{ "code": "<错误代码>", "message": "<本地化说明>" }`；代码为退出代码名称，或更细的 `attach-failed` / `restore-incomplete`。
+- `error`：`null`，或包含以下字段的对象：`code`（退出代码名称，或更细的 `attach-failed`、`restore-incomplete`、`access-lost`）、`cause`（`process-exited`、`handle-access-lost`、`page-protection-changed`、`page-released`、`value-changed` 或 `unknown`；与内存访问无关时为 `null`）、`win32`、`operation`（`read`、`write`、`restore`）、`feature`（`frameCap`、`fov`、`antiFade`）、`address`（模块 + 偏移）以及本地化的 `message`。
 - `exitCode` 只在最终快照中给出；`sequence` 每写入一次递增。
 
 ### 退出代码
@@ -108,6 +134,9 @@
 | 7 | `refused` | 正在运行的实例拒绝或未答复转发的命令 |
 | 8 | `not-elevated` | 需要管理员权限 |
 | 9 | `not-running` | 使用 `--stop` 时没有正在运行的实例 |
+| 10 | `session-degraded` | 修改等待还原期间对转发命令的答复（0.5.0） |
+
+`--capabilities` 还会在 `features` 中列出各项能力及其起始版本（`attach-running-game`、`adopt-leftover-patches`、`forward-to-attached-session`、`reopen-on-access-lost` 与 `degraded-state` 均自 0.5.0 起）。
 
 ## 开发与构建
 

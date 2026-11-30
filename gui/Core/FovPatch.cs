@@ -92,6 +92,33 @@ namespace HNAUnlocker.Core
             return true;
         }
 
+        /// <summary>
+        /// After a reopen: true when the setter slot still points at this wrapper; a cleared enable
+        /// flag or delta is written again.  False means the patch is gone and must not be assumed.
+        /// </summary>
+        public bool VerifyInstalled(out bool reapplied)
+        {
+            reapplied = false;
+            if (!IsInstalled || _region == 0) return false;
+            byte[] slot = _proc.Read(SlotAddress, 8);
+            if (slot == null || BitConverter.ToUInt64(slot, 0) != WrapperAddress) return false;
+            byte[] enabled = _proc.Read(_region + EnabledOffset, 1);
+            if (enabled == null) return false;
+            if (enabled[0] != 1)
+            {
+                if (!_proc.WriteData(_region + EnabledOffset, new byte[] { 1 })) return false;
+                reapplied = true;
+            }
+            byte[] delta = _proc.Read(_region + DeltaOffset, 4);
+            if (delta == null) return false;
+            if (BitConverter.ToSingle(delta, 0) != Delta)
+            {
+                if (!_proc.WriteData(_region + DeltaOffset, BitConverter.GetBytes(Delta))) return false;
+                reapplied = true;
+            }
+            return true;
+        }
+
         public FovStatistics ReadStatistics()
         {
             if (_region == 0) return new(0, 0, 0, 0, Delta);

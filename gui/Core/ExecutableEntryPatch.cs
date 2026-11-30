@@ -41,6 +41,17 @@ namespace HNAUnlocker.Core
             _original = (byte[])originalInstructions.Clone();
         }
 
+        /// <summary>An entry jump already published by an earlier session, taken over as installed.</summary>
+        internal static ExecutableEntryPatch AdoptPublished(TargetProcess process, ulong entry, byte[] originalInstructions,
+            ulong wrapper)
+        {
+            var patch = new ExecutableEntryPatch(process, entry, originalInstructions);
+            patch._replacement = BuildEntryWord(entry, wrapper);
+            patch.IsInstalled = true;
+            patch.WasPublished = true;
+            return patch;
+        }
+
         public static byte[] BuildEntryWord(ulong entry, ulong wrapper)
         {
             long displacement = checked((long)wrapper - checked((long)entry + 5));

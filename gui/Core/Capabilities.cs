@@ -10,6 +10,24 @@ namespace HNAUnlocker.Core
     {
         public const int FormatVersion = 1;
 
+        /// <summary>Behaviours a launcher can check for; new entries are only ever appended.</summary>
+        public static readonly (string Name, string Since)[] Features =
+        {
+            ("headless", "0.4.0"),
+            ("status-file", "0.4.0"),
+            ("forward-values", "0.4.0"),
+            ("stop", "0.4.0"),
+            // Attach to a game that is already running, choosing the newest matching process.
+            ("attach-running-game", "0.5.0"),
+            // Take over an anti-fade wrapper left in the game by an earlier session.
+            ("adopt-leftover-patches", "0.5.0"),
+            // A second --headless --launch/--attach for the attached game forwards its values and exits 0.
+            ("forward-to-attached-session", "0.5.0"),
+            // Reopen the process once after it loses access; degraded state, leftover list, exit code 10.
+            ("reopen-on-access-lost", "0.5.0"),
+            ("degraded-state", "0.5.0"),
+        };
+
         public static string ToJson(string version)
         {
             using var buffer = new MemoryStream();
@@ -52,6 +70,16 @@ namespace HNAUnlocker.Core
                 foreach (var pair in ExitCodes.Names)
                     w.WriteString(pair.Key.ToString(CultureInfo.InvariantCulture), pair.Value);
                 w.WriteEndObject();
+
+                w.WriteStartArray("features");
+                foreach (var (name, since) in Features)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("name", name);
+                    w.WriteString("since", since);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
 
                 w.WriteStartArray("forwardedToRunningInstance");
                 foreach (string name in new[] { "--fps", "--fov", "--anti-fade", "--stop" }) w.WriteStringValue(name);

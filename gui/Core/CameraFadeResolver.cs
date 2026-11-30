@@ -313,7 +313,12 @@ namespace HNAUnlocker.Core
             };
         }
 
-        public static void VerifyLive(TargetProcess process, ResolvedGameBuild build, ResolvedCameraFade fade)
+        /// <param name="helperEntry">
+        /// The helper's first bytes as they are expected live when an adopted wrapper's entry jump is
+        /// published there; the file on disk must still hold the original instructions.
+        /// </param>
+        public static void VerifyLive(TargetProcess process, ResolvedGameBuild build, ResolvedCameraFade fade,
+            byte[] helperEntry = null)
         {
             if (process == null || build?.AssemblyImage == null || fade == null) throw new ArgumentNullException(nameof(build));
             var module = TargetProcess.FindModule(process.Pid, "GameAssembly.dll");
@@ -344,7 +349,15 @@ namespace HNAUnlocker.Core
             }
             foreach (var member in fade.Functions)
             {
-                Range(member.Rva, member.Code);
+                if (helperEntry != null && ReferenceEquals(member, fade.Helper))
+                {
+                    if (helperEntry.Length > member.Code.Length || !disk.ReadRva(member.Rva, member.Code.Length).AsSpan().SequenceEqual(member.Code))
+                        throw new InvalidOperationException(L10n.T("Resolver.CameraFade.AssemblyFileChangedAfterResolution"));
+                    byte[] expectedLive = (byte[])member.Code.Clone();
+                    helperEntry.CopyTo(expectedLive, 0);
+                    Equal(process, checked(build.AssemblyBase + member.Rva), expectedLive);
+                }
+                else Range(member.Rva, member.Code);
                 Range(member.TableEntryRva, member.TableEntry);
                 Range(member.UnwindRva, member.Unwind);
             }

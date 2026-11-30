@@ -13,15 +13,29 @@ namespace HNAUnlocker.Core
         PatchFailed,
         UnsupportedGame,
         RestoreIncomplete,
-        NotElevated
+        NotElevated,
+        /// <summary>The process handle lost its rights and could not be reopened.</summary>
+        AccessLost
     }
 
     /// <summary>A failure whose cause is known where it is thrown.</summary>
     public sealed class SessionFailureException : InvalidOperationException
     {
         public SessionFailure Kind { get; }
-        public SessionFailureException(SessionFailure kind, string message) : base(message) { Kind = kind; }
+        public SessionError Detail { get; }
+        public SessionFailureException(SessionFailure kind, string message, SessionError detail = null) : base(message)
+        {
+            Kind = kind;
+            Detail = detail;
+        }
     }
+
+    /// <summary>
+    /// A structured failure for launchers: <see cref="Code"/> is a stable error code, <see cref="Cause"/>
+    /// says why a read or write failed (see <see cref="AccessCauses"/>), and the rest locate it.
+    /// </summary>
+    public sealed record SessionError(string Code, string Cause, int? Win32, string Operation, string Feature,
+        string Address, string Message);
 
     /// <summary>
     /// Process exit codes for scripts and launchers.  These values are a public contract:
@@ -39,6 +53,8 @@ namespace HNAUnlocker.Core
         public const int Refused = 7;
         public const int NotElevated = 8;
         public const int NotRunning = 9;
+        /// <summary>Answer to a forwarded command while patches wait for restoration (since 0.5.0).</summary>
+        public const int SessionDegraded = 10;
 
         /// <summary>Stable machine names, also used as the status file's error codes.</summary>
         public static readonly IReadOnlyDictionary<int, string> Names = new SortedDictionary<int, string>
@@ -53,6 +69,7 @@ namespace HNAUnlocker.Core
             [Refused] = "refused",
             [NotElevated] = "not-elevated",
             [NotRunning] = "not-running",
+            [SessionDegraded] = "session-degraded",
         };
 
         public static string NameOf(int code) => Names.TryGetValue(code, out string name) ? name : "internal-error";
@@ -73,6 +90,7 @@ namespace HNAUnlocker.Core
         {
             SessionFailure.AttachFailed => "attach-failed",
             SessionFailure.RestoreIncomplete => "restore-incomplete",
+            SessionFailure.AccessLost => "access-lost",
             _ => NameOf(FromFailure(failure))
         };
     }
@@ -91,6 +109,14 @@ namespace HNAUnlocker.Core
         string FovError { get; }
         bool AntiFadeInstalled { get; }
         string AntiFadeError { get; }
+        /// <summary>The structured failure, or null.</summary>
+        SessionError Error { get; }
+        /// <summary>Features whose patches are still in the game because restoring them failed.</summary>
+        IReadOnlyList<string> Leftovers { get; }
+        /// <summary>Features whose leftover patches from an earlier session were taken over.</summary>
+        IReadOnlyList<string> Adopted { get; }
+        /// <summary>True once everything was restored after a failure.</summary>
+        bool RestoreComplete { get; }
         void Start(uint pid = 0, bool launchIfMissing = false);
         void Stop();
         void ApplyFov();

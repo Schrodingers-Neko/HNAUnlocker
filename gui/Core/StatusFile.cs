@@ -18,9 +18,11 @@ namespace HNAUnlocker.Core
         public const string Stopped = "stopped";
         public const string GameExited = "game-exited";
         public const string Error = "error";
+        /// <summary>Patches are still in the running game and restoring keeps being retried (format 2).</summary>
+        public const string Degraded = "degraded";
 
         public static readonly string[] All =
-            { Starting, WaitingForGame, Attached, Applied, Stopping, Stopped, GameExited, Error };
+            { Starting, WaitingForGame, Attached, Applied, Stopping, Stopped, GameExited, Error, Degraded };
     }
 
     /// <summary>Per-feature states for FOV and anti-fade.</summary>
@@ -51,6 +53,16 @@ namespace HNAUnlocker.Core
         public string AntiFadeError { get; init; }
         public string ErrorCode { get; init; }
         public string ErrorMessage { get; init; }
+        public string ErrorCause { get; init; }
+        public int? ErrorWin32 { get; init; }
+        public string ErrorOperation { get; init; }
+        public string ErrorFeature { get; init; }
+        public string ErrorAddress { get; init; }
+        /// <summary>Comma-separated features still patched in the game (kept as text so snapshots compare by value).</summary>
+        public string Leftover { get; init; } = "";
+        /// <summary>Comma-separated features taken over from an earlier session.</summary>
+        public string Adopted { get; init; } = "";
+        public bool? RestoreComplete { get; init; }
         public string Message { get; init; }
         public bool Final { get; init; }
         public int? ExitCode { get; init; }
@@ -62,7 +74,8 @@ namespace HNAUnlocker.Core
     /// </summary>
     public sealed class StatusFile
     {
-        public const int FormatVersion = 1;
+        /// <summary>2 (0.5.0): adds the degraded state, leftover, adopted, restoreComplete and structured error fields.</summary>
+        public const int FormatVersion = 2;
         private const int WriteAttempts = 5;
         private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(25);
 
@@ -148,11 +161,20 @@ namespace HNAUnlocker.Core
                 WriteNullableString(w, "error", s.AntiFadeError);
                 w.WriteEndObject();
 
+                WriteList(w, "leftover", s.Leftover);
+                WriteList(w, "adopted", s.Adopted);
+                if (s.RestoreComplete is bool complete) w.WriteBoolean("restoreComplete", complete); else w.WriteNull("restoreComplete");
+
                 if (string.IsNullOrEmpty(s.ErrorCode)) w.WriteNull("error");
                 else
                 {
                     w.WriteStartObject("error");
                     w.WriteString("code", s.ErrorCode);
+                    WriteNullableString(w, "cause", s.ErrorCause);
+                    if (s.ErrorWin32 is int win32) w.WriteNumber("win32", win32); else w.WriteNull("win32");
+                    WriteNullableString(w, "operation", s.ErrorOperation);
+                    WriteNullableString(w, "feature", s.ErrorFeature);
+                    WriteNullableString(w, "address", s.ErrorAddress);
                     w.WriteString("message", s.ErrorMessage ?? string.Empty);
                     w.WriteEndObject();
                 }
@@ -160,6 +182,14 @@ namespace HNAUnlocker.Core
                 w.WriteEndObject();
             }
             return buffer.ToArray();
+        }
+
+        private static void WriteList(Utf8JsonWriter w, string name, string commaSeparated)
+        {
+            w.WriteStartArray(name);
+            foreach (string item in (commaSeparated ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries))
+                w.WriteStringValue(item);
+            w.WriteEndArray();
         }
 
         private static void WriteNullableString(Utf8JsonWriter w, string name, string value)

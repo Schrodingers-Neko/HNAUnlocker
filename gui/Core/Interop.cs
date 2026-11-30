@@ -106,28 +106,165 @@ namespace HNAUnlocker.Core
 
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern bool GetExitCodeThread(IntPtr handle, out uint code);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct MEMORY_BASIC_INFORMATION
+        {
+            public IntPtr BaseAddress, AllocationBase;
+            public uint AllocationProtect;
+            public ushort PartitionId;
+            public IntPtr RegionSize;
+            public uint State, Protect, Type;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern IntPtr VirtualQueryEx(IntPtr process, IntPtr address, out MEMORY_BASIC_INFORMATION info, IntPtr length);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
+    }
+
+    /// <summary>Whether the target still runs, as far as this process can tell.</summary>
+    public enum ProcessLiveness { Alive, Exited, Unknown }
+
+    /// <summary>Why a read or write on the target failed.  Values appear in logs and the status file.</summary>
+    public enum AccessCause { None, ProcessExited, HandleAccessLost, PageProtectionChanged, PageReleased, ValueChanged, Unknown }
+
+    public static class AccessCauses
+    {
+        public static string Name(AccessCause cause) => cause switch
+        {
+            AccessCause.ProcessExited => "process-exited",
+            AccessCause.HandleAccessLost => "handle-access-lost",
+            AccessCause.PageProtectionChanged => "page-protection-changed",
+            AccessCause.PageReleased => "page-released",
+            AccessCause.ValueChanged => "value-changed",
+            AccessCause.None => null,
+            _ => "unknown"
+        };
     }
 
     /// <summary>A process we can read from and write to.</summary>
     public sealed class TargetProcess : IDisposable
     {
+        private const uint Synchronize = 0x00100000;
+        private readonly uint _access;
+        private readonly long _creationTime;
+        private IntPtr _liveness;
+        private readonly List<IntPtr> _retired = new();
+
         public uint Pid { get; }
         public IntPtr Handle { get; private set; }
+        /// <summary>How many times the handle was reopened after losing its rights.</summary>
+        public int Reopens { get; private set; }
 
-        public TargetProcess(uint pid, bool readOnly = false)
+        public TargetProcess(uint pid, bool readOnly = false) : this(pid, DefaultAccess(readOnly), DefaultAccess(readOnly)) { }
+
+        /// <summary>Opens with <paramref name="openAccess"/>; a reopen asks for <paramref name="reopenAccess"/> (tests only differ).</summary>
+        internal TargetProcess(uint pid, uint openAccess, uint reopenAccess)
         {
             Pid = pid;
-            var access = Native.PROCESS_QUERY_INFORMATION | Native.PROCESS_VM_READ;
-            if (!readOnly) access |= Native.PROCESS_VM_WRITE | Native.PROCESS_VM_OPERATION | 0x0002;
-            Handle = Native.OpenProcess(access, false, pid);
+            _access = reopenAccess;
+            Handle = Native.OpenProcess(openAccess, false, pid);
             if (Handle == IntPtr.Zero)
                 throw new InvalidOperationException(L10n.T("Runtime.Interop.ProcessOpenFailed", Marshal.GetLastWin32Error()));
+            Native.GetProcessTimes(Handle, out _creationTime, out _, out _, out _);
+            // Only used to notice the exit if the main handle later loses its rights.
+            _liveness = Native.OpenProcess(Synchronize, false, pid);
+        }
+
+        private static uint DefaultAccess(bool readOnly)
+        {
+            var access = Native.PROCESS_QUERY_INFORMATION | Native.PROCESS_VM_READ;
+            if (!readOnly) access |= Native.PROCESS_VM_WRITE | Native.PROCESS_VM_OPERATION | 0x0002;
+            return access;
+        }
+
+        // ------------------------------------------------------------------ liveness
+        /// <summary>
+        /// A handle that lost its query right must never be read as "the game exited": that would
+        /// report patches as removed while they are still inside the running game.
+        /// </summary>
+        public ProcessLiveness CheckLiveness()
+        {
+            if (Handle != IntPtr.Zero && Native.GetExitCodeProcess(Handle, out var code) != 0)
+                return code == 259 ? ProcessLiveness.Alive : ProcessLiveness.Exited;
+            if (_liveness != IntPtr.Zero)
+            {
+                uint wait = Native.WaitForSingleObject(_liveness, 0);
+                if (wait == 0) return ProcessLiveness.Exited;
+                if (wait == 258) return ProcessLiveness.Alive;
+            }
+            // Last resort without any handle: is the PID still listed at all?
+            try
+            {
+                foreach (var entry in ProcessIds())
+                    if (entry == Pid) return ProcessLiveness.Unknown;
+                return ProcessLiveness.Exited;
+            }
+            catch (Exception) { return ProcessLiveness.Unknown; }
+        }
+
+        /// <summary>Alive or unknown: anything not confirmed as exited still needs restoring.</summary>
+        public bool IsAlive => Handle != IntPtr.Zero && CheckLiveness() != ProcessLiveness.Exited;
+        internal bool HasConfirmedExit => CheckLiveness() == ProcessLiveness.Exited;
+
+        /// <summary>
+        /// Opens the process again with the same rights as the first time, through the same
+        /// documented call.  Succeeds only for the very same process (creation time compared).
+        /// </summary>
+        internal bool TryReopen(out int win32Error)
+        {
+            win32Error = 0;
+            IntPtr next = Native.OpenProcess(_access, false, Pid);
+            if (next == IntPtr.Zero) { win32Error = Marshal.GetLastWin32Error(); return false; }
+            if (!Native.GetProcessTimes(next, out long created, out _, out _, out _) || created != _creationTime)
+            {
+                win32Error = Marshal.GetLastWin32Error();
+                Native.CloseHandle(next);
+                if (win32Error == 0) win32Error = 87; // ERROR_INVALID_PARAMETER: not the same process
+                return false;
+            }
+            // An exited process stays openable while any handle to it exists; there is nothing to reopen.
+            if (Native.GetExitCodeProcess(next, out uint exitCode) == 0 || exitCode != 259)
+            {
+                Native.CloseHandle(next);
+                win32Error = 1; // ERROR_INVALID_FUNCTION: the process has exited
+                return false;
+            }
+            IntPtr previous = Handle;
+            Handle = next;
+            Reopens++;
+            // A pending pointer exchange still waits on the old handle; keep it until disposal.
+            if (_pendingExchange != null) _retired.Add(previous);
+            else Native.CloseHandle(previous);
+            return true;
+        }
+
+        /// <summary>Explains a failed read or write at <paramref name="address"/>.</summary>
+        internal AccessCause Diagnose(ulong address, int win32Error, bool write)
+        {
+            if (CheckLiveness() == ProcessLiveness.Exited) return AccessCause.ProcessExited;
+            if (Native.VirtualQueryEx(Handle, (IntPtr)(long)address, out var info,
+                    (IntPtr)Marshal.SizeOf<Native.MEMORY_BASIC_INFORMATION>()) == IntPtr.Zero)
+                return Marshal.GetLastWin32Error() == 5 ? AccessCause.HandleAccessLost : AccessCause.Unknown;
+            return ClassifyPage(info.State, info.Protect, win32Error, write);
+        }
+
+        internal static AccessCause ClassifyPage(uint state, uint protect, int win32Error, bool write)
+        {
+            if (state != Native.MEM_COMMIT) return AccessCause.PageReleased;
+            const uint noAccess = 0x01, guard = 0x100;
+            uint baseProtect = protect & 0xFF;
+            bool readable = baseProtect is 0x02 or 0x04 or 0x08 or 0x20 or 0x40 or 0x80;
+            bool writable = baseProtect is 0x04 or 0x08 or 0x40 or 0x80;
+            if ((protect & guard) != 0 || baseProtect == noAccess || !readable || (write && !writable))
+                return AccessCause.PageProtectionChanged;
+            // The page is fine, so ERROR_ACCESS_DENIED came from the handle itself.
+            return win32Error == 5 ? AccessCause.HandleAccessLost : AccessCause.Unknown;
         }
 
         // ------------------------------------------------------------------ memory
-        public bool IsAlive => Handle != IntPtr.Zero && Native.GetExitCodeProcess(Handle, out var code) != 0 && code == 259;
-        internal bool HasConfirmedExit => Handle != IntPtr.Zero
-            && Native.GetExitCodeProcess(Handle, out var code) != 0 && code != 259;
 
         public byte[] Read(ulong address, int size)
         {
@@ -310,6 +447,9 @@ namespace HNAUnlocker.Core
 
         public void Dispose()
         {
+            if (_liveness != IntPtr.Zero) { Native.CloseHandle(_liveness); _liveness = IntPtr.Zero; }
+            foreach (IntPtr retired in _retired) Native.CloseHandle(retired);
+            _retired.Clear();
             var handle = Handle;
             if (handle == IntPtr.Zero) return;
             Handle = IntPtr.Zero;
@@ -342,6 +482,21 @@ namespace HNAUnlocker.Core
         }
 
         // -------------------------------------------------------------- discovery
+        private static List<uint> ProcessIds()
+        {
+            var ids = new List<uint>();
+            var snap = Native.CreateToolhelp32Snapshot(Native.TH32CS_SNAPPROCESS, 0);
+            if (snap == (IntPtr)(-1)) throw new InvalidOperationException("Process snapshot unavailable.");
+            try
+            {
+                var pe = new Native.PROCESSENTRY32W { dwSize = (uint)Marshal.SizeOf<Native.PROCESSENTRY32W>() };
+                if (!Native.Process32FirstW(snap, ref pe)) return ids;
+                do ids.Add(pe.th32ProcessID); while (Native.Process32NextW(snap, ref pe));
+            }
+            finally { Native.CloseHandle(snap); }
+            return ids;
+        }
+
         public static IEnumerable<uint> FindProcessIds(string exeName)
         {
             var snap = Native.CreateToolhelp32Snapshot(Native.TH32CS_SNAPPROCESS, 0);
