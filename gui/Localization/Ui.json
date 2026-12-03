@@ -102,7 +102,7 @@
     "ko-KR": "FOV 조정값"
   },
   "Ui.AntiFade": {
-    "zh-CN": "防止角色淡出",
+    "zh-CN": "反虚化",
     "en-US": "Prevent character fading",
     "ja-JP": "キャラクターのフェード防止",
     "ko-KR": "캐릭터 페이드 방지"
@@ -414,7 +414,7 @@
     "ko-KR": "중지 및 복원"
   },
   "Ui.StopRestoreTip": {
-    "zh-CN": "停止解锁并还原帧率上限、FOV 和角色淡出效果；游戏继续运行。",
+    "zh-CN": "停止解锁并还原帧率上限、FOV 和反虚化；游戏继续运行。",
     "en-US": "Stop unlocking and restore the frame rate limit, FOV, and character fading. The game keeps running.",
     "ja-JP": "制限解除を停止し、フレームレート上限、FOV、キャラクターのフェードを元に戻します。ゲームは継続します。",
     "ko-KR": "제한 해제를 중지하고 프레임 레이트 제한, FOV 및 캐릭터 페이드 효과를 복원합니다. 게임은 계속 실행됩니다."
@@ -522,7 +522,7 @@
     "ko-KR": "중지됨"
   },
   "Ui.StatusRestoring": {
-    "zh-CN": "正在还原帧率上限、FOV 和角色淡出效果",
+    "zh-CN": "正在还原帧率上限、FOV 和反虚化",
     "en-US": "Restoring the frame rate limit, FOV, and character fading",
     "ja-JP": "フレームレート上限、FOV、キャラクターのフェードを復元しています",
     "ko-KR": "프레임 레이트 제한, FOV 및 캐릭터 페이드 효과 복원 중"
@@ -870,7 +870,7 @@
     "ko-KR": "프로세스를 선택하지 못했습니다: {0}"
   },
   "Ui.LogStopping": {
-    "zh-CN": "停止中（将还原帧率、FOV 与角色淡出效果）…",
+    "zh-CN": "停止中（将还原帧率、FOV 与反虚化）…",
     "en-US": "Stopping and restoring frame rate, FOV, and character fading…",
     "ja-JP": "停止してフレームレート、FOV、キャラクターのフェードを復元しています…",
     "ko-KR": "중지하고 프레임 레이트, FOV 및 캐릭터 페이드를 복원하는 중…"

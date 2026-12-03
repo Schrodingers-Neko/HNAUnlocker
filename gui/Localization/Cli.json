@@ -132,7 +132,7 @@
     "ko-KR": "명령줄 옵션"
   },
   "Cli.HelpText": {
-    "zh-CN": "用法：HNAUnlocker.exe [选项] [-- 游戏参数]\n\n  --launch                 启动游戏并解锁（游戏已运行时直接连接）\n  --attach                 连接到正在运行的游戏\n  --fps <10-480>           帧率上限\n  --fov <-60-60>           视野调整（度）\n  --anti-fade on|off       防止角色淡出\n  --game <路径>            要使用的 NexusAnima.exe 完整路径\n  --minimized              启动时最小化到系统托盘\n  --exit-with-game on|off  游戏退出时关闭工具\n  --help                   显示此帮助\n  -- <参数>                -- 之后的所有内容会在工具启动游戏时传给 NexusAnima.exe\n\n供启动器和脚本使用：\n  --version                输出版本号后退出\n  --capabilities           以 JSON 输出支持的选项后退出\n  --headless               不显示窗口和托盘图标；需配合 --launch 或 --attach，游戏退出时结束\n  --status-file <路径>     与 --headless 一起使用：持续更新 JSON 状态文件\n  --timeout <10-3600>      与 --headless 一起使用：等待游戏完成修改的秒数（默认 180）\n  --stop                   停止正在运行的会话，还原游戏并关闭工具\n\n这些值仅对本次运行有效，不会更改已保存的设置。\n示例：HNAUnlocker.exe --launch --fps 144 --anti-fade on",
+    "zh-CN": "用法：HNAUnlocker.exe [选项] [-- 游戏参数]\n\n  --launch                 启动游戏并解锁（游戏已运行时直接连接）\n  --attach                 连接到正在运行的游戏\n  --fps <10-480>           帧率上限\n  --fov <-60-60>           视野调整（度）\n  --anti-fade on|off       反虚化\n  --game <路径>            要使用的 NexusAnima.exe 完整路径\n  --minimized              启动时最小化到系统托盘\n  --exit-with-game on|off  游戏退出时关闭工具\n  --help                   显示此帮助\n  -- <参数>                -- 之后的所有内容会在工具启动游戏时传给 NexusAnima.exe\n\n供启动器和脚本使用：\n  --version                输出版本号后退出\n  --capabilities           以 JSON 输出支持的选项后退出\n  --headless               不显示窗口和托盘图标；需配合 --launch 或 --attach，游戏退出时结束\n  --status-file <路径>     与 --headless 一起使用：持续更新 JSON 状态文件\n  --timeout <10-3600>      与 --headless 一起使用：等待游戏完成修改的秒数（默认 180）\n  --stop                   停止正在运行的会话，还原游戏并关闭工具\n\n这些值仅对本次运行有效，不会更改已保存的设置。\n示例：HNAUnlocker.exe --launch --fps 144 --anti-fade on",
     "en-US": "Usage: HNAUnlocker.exe [options] [-- game arguments]\n\n  --launch                 Launch the game and unlock it (connects if it is already running)\n  --attach                 Connect to a running game\n  --fps <10-480>           Frame rate cap\n  --fov <-60-60>           FOV adjustment in degrees\n  --anti-fade on|off       Prevent character fading\n  --game <path>            Full path to NexusAnima.exe to use\n  --minimized              Start in the system tray\n  --exit-with-game on|off  Close the tool when the game exits\n  --help                   Show this help\n  -- <arguments>           Everything after -- is passed to NexusAnima.exe when the tool launches it\n\nFor launchers and scripts:\n  --version                Print the version and exit\n  --capabilities           Print supported options as JSON and exit\n  --headless               No window or tray icon; needs --launch or --attach and exits when the game exits\n  --status-file <path>     With --headless: keep a JSON status file up to date\n  --timeout <10-3600>      With --headless: seconds to wait for the game to be patched (default 180)\n  --stop                   Stop the running session, restore the game and close the tool\n\nValues apply to this run only and do not change your saved settings.\nExample: HNAUnlocker.exe --launch --fps 144 --anti-fade on",
     "ja-JP": "使い方：HNAUnlocker.exe [オプション] [-- ゲーム引数]\n\n  --launch                 ゲームを起動して解除する（起動中なら接続）\n  --attach                 起動中のゲームに接続する\n  --fps <10-480>           フレームレート上限\n  --fov <-60-60>           視野角の調整（度）\n  --anti-fade on|off       キャラクターのフェードを防ぐ\n  --game <パス>            使用する NexusAnima.exe のフルパス\n  --minimized              システムトレイで起動する\n  --exit-with-game on|off  ゲーム終了時にツールを閉じる\n  --help                   このヘルプを表示する\n  -- <引数>                -- 以降はツールがゲームを起動するときに NexusAnima.exe へ渡される\n\nランチャーやスクリプト向け：\n  --version                バージョンを出力して終了する\n  --capabilities           対応オプションを JSON で出力して終了する\n  --headless               ウィンドウとトレイアイコンなし。--launch か --attach が必要で、ゲーム終了時に終了する\n  --status-file <パス>     --headless と併用：JSON の状態ファイルを更新し続ける\n  --timeout <10-3600>      --headless と併用：ゲームへの適用を待つ秒数（既定 180）\n  --stop                   実行中のセッションを停止し、ゲームを元に戻してツールを閉じる\n\n値は今回の実行にのみ適用され、保存された設定は変わりません。\n例：HNAUnlocker.exe --launch --fps 144 --anti-fade on",
     "ko-KR": "사용법: HNAUnlocker.exe [옵션] [-- 게임 인수]\n\n  --launch                 게임을 실행하고 제한 해제 (이미 실행 중이면 연결)\n  --attach                 실행 중인 게임에 연결\n  --fps <10-480>           프레임 제한\n  --fov <-60-60>           시야각 조정(도)\n  --anti-fade on|off       캐릭터 페이드 방지\n  --game <경로>            사용할 NexusAnima.exe 전체 경로\n  --minimized              시스템 트레이에서 시작\n  --exit-with-game on|off  게임 종료 시 도구 닫기\n  --help                   이 도움말 표시\n  -- <인수>                -- 뒤의 모든 내용은 도구가 게임을 실행할 때 NexusAnima.exe에 전달됨\n\n런처 및 스크립트용:\n  --version                버전을 출력하고 종료\n  --capabilities           지원 옵션을 JSON으로 출력하고 종료\n  --headless               창과 트레이 아이콘 없음. --launch 또는 --attach가 필요하며 게임 종료 시 종료\n  --status-file <경로>     --headless와 함께: JSON 상태 파일을 계속 갱신\n  --timeout <10-3600>      --headless와 함께: 게임 적용을 기다리는 시간(초, 기본 180)\n  --stop                   실행 중인 세션을 중지하고 게임을 복원한 뒤 도구 닫기\n\n값은 이번 실행에만 적용되며 저장된 설정은 바뀌지 않습니다.\n예: HNAUnlocker.exe --launch --fps 144 --anti-fade on"
@@ -150,7 +150,7 @@
     "ko-KR": "바탕 화면 바로 가기 만들기"
   },
   "Cli.CreateShortcutTip": {
-    "zh-CN": "在桌面创建一个快捷方式，以当前的帧率、视野和防淡出设置启动游戏。已有相同快捷方式时不会重复创建。",
+    "zh-CN": "在桌面创建一个快捷方式，以当前的帧率、视野和反虚化设置启动游戏。已有相同快捷方式时不会重复创建。",
     "en-US": "Create a desktop shortcut that launches the game with the current frame rate, FOV, and anti-fade values. Nothing is created if an identical shortcut already exists.",
     "ja-JP": "現在のフレームレート、視野角、フェード防止の値でゲームを起動するショートカットをデスクトップに作成します。同じショートカットが既にある場合は作成しません。",
     "ko-KR": "현재 프레임 제한, 시야각, 페이드 방지 값으로 게임을 실행하는 바로 가기를 바탕 화면에 만듭니다. 같은 바로 가기가 이미 있으면 만들지 않습니다."
@@ -432,13 +432,13 @@
     "ko-KR": "세션이 저하 상태입니다. 게임에 변경이 남아 있고({0}) 복원을 다시 시도하는 중이라 지금은 변경하거나 중지할 수 없습니다."
   },
   "Runtime.AntiFade.LeftoverFound": {
-    "zh-CN": "发现之前会话留下的防淡出包装代码（{0}），将接管而不是再次安装。",
+    "zh-CN": "发现之前会话留下的反虚化包装代码（{0}），将接管而不是再次安装。",
     "en-US": "Found an anti-fade wrapper left by an earlier session ({0}); taking it over instead of installing a second one.",
     "ja-JP": "以前のセッションが残したフェード防止のラッパー（{0}）を見つけました。2 つ目を入れずに引き継ぎます。",
     "ko-KR": "이전 세션이 남긴 페이드 방지 래퍼({0})를 발견했습니다. 새로 설치하지 않고 이어받습니다."
   },
   "Runtime.AntiFade.LeftoverUnrecognised": {
-    "zh-CN": "防淡出入口已被修改，但不是此版本 HNAUnlocker 留下的包装代码；为安全起见不作更改。",
+    "zh-CN": "反虚化入口已被修改，但不是此版本 HNAUnlocker 留下的包装代码；为安全起见不作更改。",
     "en-US": "The anti-fade entry is already modified, but not by a wrapper this HNAUnlocker version recognises; it is left untouched.",
     "ja-JP": "フェード防止の入口は既に変更されていますが、このバージョンの HNAUnlocker が認識できるラッパーではないため、変更しません。",
     "ko-KR": "페이드 방지 진입점이 이미 변경되어 있지만 이 버전의 HNAUnlocker가 인식하는 래퍼가 아니어서 건드리지 않습니다."
@@ -456,7 +456,7 @@
     "ko-KR": "시야각 조정"
   },
   "Runtime.Feature.antiFade": {
-    "zh-CN": "防止角色淡出",
+    "zh-CN": "反虚化",
     "en-US": "anti-fade",
     "ja-JP": "キャラクターのフェード防止",
     "ko-KR": "캐릭터 페이드 방지"
@@ -516,7 +516,7 @@
     "ko-KR": "{0} (원인: {1})"
   },
   "Runtime.Session.AntiFadeAdopted": {
-    "zh-CN": "已接管之前会话留下的防淡出包装代码（{0}）。",
+    "zh-CN": "已接管之前会话留下的反虚化包装代码（{0}）。",
     "en-US": "Took over the anti-fade wrapper left by an earlier session ({0}).",
     "ja-JP": "以前のセッションのフェード防止ラッパーを引き継ぎました（{0}）。",
     "ko-KR": "이전 세션이 남긴 페이드 방지 래퍼를 이어받았습니다({0})."
