@@ -49,6 +49,7 @@ namespace HNAUnlocker.Core
         private UnlockConfig _launchConfig;
         private CancellationTokenSource _cts;
         private Task _worker;
+        private RunningGame _gameIdentity;
         private FovPatcher _fov;
         private AntiFadePatcher _antiFade;
         private int _fovRevision, _antiFadeRevision;
@@ -93,6 +94,7 @@ namespace HNAUnlocker.Core
         private static string ErrorOr(string error, string fallback) =>
             string.IsNullOrWhiteSpace(error) ? fallback : error;
         public bool IsRunning => _worker != null && !_worker.IsCompleted;
+        internal Task Completion => _worker ?? Task.CompletedTask;
 
         public void Start(uint pid = 0, bool launchIfMissing = false)
         {
@@ -103,6 +105,7 @@ namespace HNAUnlocker.Core
                 Error = null;
                 Leftovers = Array.Empty<string>();
                 RestoreComplete = false;
+                _gameIdentity = default;
                 _accessRecoveryTried = _adoptedAntiFade = false;
                 Diagnostics.Reset();
                 _launchConfig = Config.Clone();
@@ -114,6 +117,13 @@ namespace HNAUnlocker.Core
             }
         }
         public void Stop() { lock (_lifecycle) _cts?.Cancel(); }
+
+        public string EndGame(Action<string> log)
+        {
+            if (Failure != SessionFailure.None) return LastMessage;
+            if (IsRunning || RestoreComplete) return L10n.T("Runtime.Session.StoppedIncomplete");
+            return State == SessionState.GameExited ? null : GameProcessExit.End(_gameIdentity, log);
+        }
         // UI handlers only queue work. They never race the worker's Install/Remove/Dispose.
         public void ApplyFov() => Interlocked.Increment(ref _fovRevision);
         public void ApplyAntiFade() => Interlocked.Increment(ref _antiFadeRevision);
@@ -186,6 +196,7 @@ namespace HNAUnlocker.Core
                 Pid = pid;
                 phase = DiagnosticStep.OpenGame;
                 _proc = new TargetProcess(pid);
+                _gameIdentity = GameProcessExit.Identify(pid, _proc.Handle);
                 Diagnostics.Add(phase, DiagnosticResult.Ready);
                 phase = DiagnosticStep.WaitForModules;
                 Set(SessionState.Patching, L10n.T("Runtime.Session.AttachedWaiting", pid));

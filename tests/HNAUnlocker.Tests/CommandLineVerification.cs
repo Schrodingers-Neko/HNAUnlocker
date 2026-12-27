@@ -161,6 +161,10 @@ internal static class CommandLineVerification
         check(Parse("--version")?.PrintVersion == true && Parse("--capabilities")?.PrintCapabilities == true
             && Parse("--stop")?.Stop == true && Parse("--stop").IsMachineMode,
             "--version, --capabilities and --stop parse on their own");
+        var endGame = Parse("--END-GAME");
+        check(endGame is { EndGame: true, Stop: false, IsMachineMode: true, IsValueChangeOnly: false }
+            && endGame.ToArguments().SequenceEqual(new[] { "--end-game" }),
+            "--end-game parses and round-trips as a standalone machine command");
         check(Parse("--fps", "90", "--anti-fade", "off").IsValueChangeOnly && !Parse("--launch", "--fps", "90").IsValueChangeOnly
             && !Parse("--stop").IsValueChangeOnly && !Parse("--fps", "90", "--minimized").IsValueChangeOnly,
             "value-only forwards are recognised");
@@ -180,6 +184,9 @@ internal static class CommandLineVerification
             (new[] { "--version", "--fps", "60" }, "Cli.OptionMustBeAlone", "--version with other options"),
             (new[] { "--capabilities", "--", "x" }, "Cli.OptionMustBeAlone", "--capabilities with game arguments"),
             (new[] { "--stop", "--fps", "60" }, "Cli.OptionMustBeAlone", "--stop with values"),
+            (new[] { "--end-game", "--stop" }, "Cli.OptionMustBeAlone", "--end-game with --stop"),
+            (new[] { "--end-game", "--headless" }, "Cli.OptionMustBeAlone", "--end-game with --headless"),
+            (new[] { "--end-game", "--", "x" }, "Cli.OptionMustBeAlone", "--end-game with game arguments"),
             (new[] { "--headless", "--launch", "--headless" }, "Cli.DuplicateOption", "a repeated --headless"),
             (new[] { "--headless", "--launch", "--verbose" }, "Cli.UnknownOption", "an unknown option in headless mode"),
         })
@@ -188,6 +195,7 @@ internal static class CommandLineVerification
         check(CommandLineOptions.LooksLikeMachineMode(new[] { "--bogus", "--headless" })
             && CommandLineOptions.LooksLikeMachineMode(new[] { "--status-file=x" })
             && CommandLineOptions.LooksLikeMachineMode(new[] { "--VERSION", "x" })
+            && CommandLineOptions.LooksLikeMachineMode(new[] { "--END-GAME=on" })
             && !CommandLineOptions.LooksLikeMachineMode(new[] { "--bogus", "--launch" })
             && !CommandLineOptions.LooksLikeMachineMode(new[] { "--launch", "--", "--headless" }),
             "an invalid command line that asks for machine mode is recognised so it fails with exit code 2");
@@ -233,7 +241,7 @@ internal static class CommandLineVerification
                 check(keys.All(key => L10n.T(key, "x", "y") is string text && text != key && text.Length > 0),
                     $"command-line messages resolve in {language}");
                 check(L10n.T("Cli.InvalidFps", "999").Contains("999") && L10n.T("Cli.ShortcutName", 144).Contains("144")
-                    && L10n.T("Cli.HelpText").Contains("--fps")
+                    && L10n.T("Cli.HelpText").Contains("--fps") && L10n.T("Cli.HelpText").Contains("--end-game")
                     && L10n.T("Cli.HelpText").Contains("--window-mode default|fullscreen|windowed")
                     && L10n.T("Cli.HelpText").Contains("--resolution default|screen|<width>x<height>"),
                     $"command-line messages keep their values and option names in {language}");

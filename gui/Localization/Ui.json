@@ -455,6 +455,30 @@
     "ja-JP": "実行中のゲームに接続して設定を適用",
     "ko-KR": "실행 중인 게임에 연결하여 설정 적용"
   },
+  "Ui.EndGame": {
+    "zh-CN": "结束游戏",
+    "en-US": "End game",
+    "ja-JP": "ゲームを終了",
+    "ko-KR": "게임 종료"
+  },
+  "Ui.EndGameTip": {
+    "zh-CN": "停止会话、还原修改并结束游戏。",
+    "en-US": "Stop the session, restore changes, and end the game.",
+    "ja-JP": "セッションを停止して変更を元に戻し、ゲームを終了します。",
+    "ko-KR": "세션을 중지하고 변경 사항을 복원한 뒤 게임을 종료합니다."
+  },
+  "Ui.EndGameWarning": {
+    "zh-CN": "结束游戏会丢失未保存的游戏进度。",
+    "en-US": "Ending the game will discard unsaved progress.",
+    "ja-JP": "ゲームを終了すると、保存していない進行状況が失われます。",
+    "ko-KR": "게임을 종료하면 저장하지 않은 진행 상황이 사라집니다."
+  },
+  "Ui.StatusEndingGame": {
+    "zh-CN": "正在等待游戏退出…",
+    "en-US": "Waiting for the game to exit…",
+    "ja-JP": "ゲームの終了を待っています…",
+    "ko-KR": "게임이 종료되기를 기다리는 중…"
+  },
   "Ui.StopRestore": {
     "zh-CN": "停止并还原",
     "en-US": "Stop and restore",

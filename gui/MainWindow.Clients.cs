@@ -15,7 +15,7 @@ namespace HNAUnlocker
         private int _availableClientCount;
 
         private bool CanChangeGameClient =>
-            !_initializing && !_closed && !_closePending && !_switchingSession &&
+            !_initializing && !_closed && !_closePending && !_switchingSession && !_endingGame &&
             !_setupInProgress && !_dialogOpen && !_pickingGame && !_scanningGames &&
             !_downloadingUpdate && _session?.IsRunning != true;
 

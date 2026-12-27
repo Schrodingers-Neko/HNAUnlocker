@@ -163,13 +163,18 @@ namespace HNAUnlocker.Core
             if (process == IntPtr.Zero) return false;
             try
             {
-                var path = new StringBuilder(32768);
-                int size = path.Capacity;
-                return QueryFullProcessImageNameW(process, 0, path, ref size)
-                    && string.Equals(Path.GetFullPath(path.ToString()), Path.GetFullPath(expectedPath), StringComparison.OrdinalIgnoreCase);
+                string path = GetExecutablePath(process);
+                return path != null && string.Equals(Path.GetFullPath(path), Path.GetFullPath(expectedPath), StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception) { return false; }
             finally { CloseHandle(process); }
+        }
+
+        internal static string GetExecutablePath(IntPtr process)
+        {
+            var path = new StringBuilder(32768);
+            int size = path.Capacity;
+            return QueryFullProcessImageNameW(process, 0, path, ref size) ? path.ToString() : null;
         }
 
         [DllImport("kernel32.dll", SetLastError = true)]

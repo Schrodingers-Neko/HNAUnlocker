@@ -122,7 +122,7 @@ namespace HNAUnlocker
             if (args.Reason == InfoBarCloseReason.CloseButton) _updateNotice.Dismiss();
         }
 
-        private bool UpdateInstallNeedsIdle => !_startupComplete || _switchingSession
+        private bool UpdateInstallNeedsIdle => !_startupComplete || _switchingSession || _endingGame
             || _session?.IsRunning == true;
 
         private async void OnApplyUpdateClick(object sender, RoutedEventArgs e) => await ApplyUpdateAsync();

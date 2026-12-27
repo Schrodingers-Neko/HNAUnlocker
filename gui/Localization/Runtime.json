@@ -1,4 +1,22 @@
 {
+  "Runtime.EndGame.IdentityChanged": {
+    "zh-CN": "无法验证进程仍是本次会话的 NexusAnima.exe，未结束游戏。",
+    "en-US": "Could not verify that the process is this session's NexusAnima.exe. The game was left running.",
+    "ja-JP": "プロセスがこのセッションの NexusAnima.exe であることを確認できなかったため、ゲームを終了しませんでした。",
+    "ko-KR": "프로세스가 이 세션의 NexusAnima.exe인지 확인할 수 없어 게임을 종료하지 않았습니다."
+  },
+  "Runtime.EndGame.Failed": {
+    "zh-CN": "无法结束游戏：{0}",
+    "en-US": "Could not end the game. {0}",
+    "ja-JP": "ゲームを終了できませんでした。{0}",
+    "ko-KR": "게임을 종료할 수 없습니다. {0}"
+  },
+  "Runtime.EndGame.Forced": {
+    "zh-CN": "游戏在 15 秒内未退出，已强制结束（PID {0}）。",
+    "en-US": "The game did not exit within 15 seconds and was forcibly ended (PID {0}).",
+    "ja-JP": "ゲームが 15 秒以内に終了しなかったため、強制終了しました（PID {0}）。",
+    "ko-KR": "게임이 15초 안에 종료되지 않아 강제로 종료했습니다(PID {0})."
+  },
   "Runtime.Session.FindingGame": {
     "zh-CN": "正在查找 NexusAnima.exe…",
     "en-US": "Looking for NexusAnima.exe…",

@@ -78,6 +78,7 @@ namespace HNAUnlocker.Core
             new OptionInfo("--stop", alone: true, since: "0.4.0"),
             new OptionInfo("--window-mode", "default|fullscreen|windowed", since: "0.6.0"),
             new OptionInfo("--resolution", "default|screen|<width>x<height>", since: "0.6.0"),
+            new OptionInfo("--end-game", alone: true, since: "0.6.0"),
         };
 
         private static readonly Dictionary<string, OptionInfo> ByName =
@@ -99,15 +100,17 @@ namespace HNAUnlocker.Core
         public string StatusFile { get; private set; }
         public int? TimeoutSeconds { get; private set; }
         public bool Stop { get; private set; }
+        public bool EndGame { get; private set; }
+        internal bool StopsSession => Stop || EndGame;
         public IReadOnlyList<string> GameArguments { get; private set; } = Array.Empty<string>();
 
         public bool IsEmpty => Action == CommandLineAction.None && Fps == null && Fov == null && AntiFade == null
             && ExitWithGame == null && GamePath == null && !Minimized && !ShowHelp && GameArguments.Count == 0
-            && !PrintVersion && !PrintCapabilities && !Headless && StatusFile == null && TimeoutSeconds == null && !Stop
+            && !PrintVersion && !PrintCapabilities && !Headless && StatusFile == null && TimeoutSeconds == null && !StopsSession
             && WindowMode == null && Resolution == null;
 
         /// <summary>Run without a window: answers on stdout/exit code and never shows UI.</summary>
-        public bool IsMachineMode => Headless || Stop || PrintVersion || PrintCapabilities;
+        public bool IsMachineMode => Headless || StopsSession || PrintVersion || PrintCapabilities;
 
         /// <summary>Only --fps, --fov and --anti-fade: what a running headless session accepts.</summary>
         public bool IsValueChangeOnly => !IsEmpty && Action == CommandLineAction.None && GamePath == null && !Minimized
@@ -145,7 +148,7 @@ namespace HNAUnlocker.Core
                 string arg = (raw ?? string.Empty).ToLowerInvariant();
                 int equals = arg.IndexOf('=');
                 if (equals > 2) arg = arg.Substring(0, equals);
-                if (arg is "--headless" or "--stop" or "--version" or "--capabilities" or "--status-file" or "--timeout")
+                if (arg is "--headless" or "--stop" or "--end-game" or "--version" or "--capabilities" or "--status-file" or "--timeout")
                     return true;
             }
             return false;
@@ -209,6 +212,7 @@ namespace HNAUnlocker.Core
                     case "--capabilities": result.PrintCapabilities = true; break;
                     case "--headless": result.Headless = true; break;
                     case "--stop": result.Stop = true; break;
+                    case "--end-game": result.EndGame = true; break;
                     case "--fps":
                         if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int fps)
                             || fps < FpsMin || fps > FpsMax)
@@ -333,6 +337,7 @@ namespace HNAUnlocker.Core
             if (PrintVersion) args.Add("--version");
             if (PrintCapabilities) args.Add("--capabilities");
             if (Stop) args.Add("--stop");
+            if (EndGame) args.Add("--end-game");
             if (ShowHelp) args.Add("--help");
             if (Headless) args.Add("--headless");
             if (Action == CommandLineAction.Launch) args.Add("--launch");

@@ -194,7 +194,17 @@ namespace HNAUnlocker
                 return new ControlReply(ExitCodes.BadArguments, error.Message, ShowWindow: true);
             }
             Log(L10n.T("Cli.LogForwarded", CommandLineOptions.Join(args)));
-            if (options.Stop) return await StopFromCommandLineAsync();
+            if (_endingGame) return new ControlReply(ExitCodes.Refused, L10n.T("Cli.Headless.Stopping"));
+            if (options.StopsSession)
+            {
+                if (options.EndGame && _session?.IsRunning == true)
+                {
+                    if (_dialogOpen) return new ControlReply(ExitCodes.Refused, L10n.T("Cli.LogActionIgnored"));
+                    var ended = await EndGameAsync();
+                    if (ended.ExitCode != ExitCodes.Ok) return ended;
+                }
+                return await StopFromCommandLineAsync();
+            }
             if (options.Headless)
             {
                 Log(L10n.T("Cli.Forward.WindowRunning"));

@@ -20,6 +20,7 @@ Download the latest `HNAUnlocker-version-win-x64-Setup.exe` from [GitHub Release
 ## Features
 
 - **Frame rate & camera**: 10–240 FPS cap, FOV delta, and anti-fade (prevents character dithering at low camera angles and close distances), resolved dynamically without hardcoded version offsets.
+- **End game** asks you to confirm that unsaved progress will be lost, then restores changes and closes the game.
 - **Display at launch**: Choose the window mode and resolution on Home. These settings apply when starting a new game process. Use the game's resolution, the primary screen's current resolution, or a supported fixed mode. If the fixed mode is unavailable, the launch uses the primary screen's current resolution.
 - **Mobile UI (disabled)**: Launch support is retained for future game builds, with the UI toggle disabled while the `0.75.x` PC beta lacks `CloudGame` / `CloudInput`.
 - **Command line & desktop shortcuts**: Start the tool with options such as `HNAUnlocker.exe --launch --fps 144 --anti-fade on`. Values apply to that run only and never change saved settings; `--help` lists every option, and anything after `--` is passed to `NexusAnima.exe` when the tool launches it. If the tool is already open, the options are handed to that window. **Create desktop shortcut** on Home saves the current frame rate, FOV, anti-fade, window mode, and resolution as a shortcut and skips it if an identical one exists; each shortcut launch asks for administrator permission. Launchers can also run it headless and read a status file; see [Command line](#command-line).
@@ -27,7 +28,7 @@ Download the latest `HNAUnlocker-version-win-x64-Setup.exe` from [GitHub Release
 
 ## Command line
 
-All options are case-insensitive and accept `--name value` or `--name=value`. An invalid command line is rejected as a whole: in window mode the window shows why, and in machine mode (`--headless`, `--stop`, `--version`, `--capabilities`) the reason goes to stderr with exit code 2. Values apply to the current run only and are never saved. Text on stdout and stderr is UTF-8, and child processes such as the game never inherit those handles, so a caller reading them sees end-of-file when HNAUnlocker exits.
+All options are case-insensitive and accept `--name value` or `--name=value`. An invalid command line is rejected as a whole: in window mode the window shows why, and in machine mode (`--headless`, `--stop`, `--end-game`, `--version`, `--capabilities`) the reason goes to stderr with exit code 2. Values apply to the current run only and are never saved. Text on stdout and stderr is UTF-8, and child processes such as the game never inherit those handles, so a caller reading them sees end-of-file when HNAUnlocker exits.
 
 | Option | Since | Effect |
 |---|---|---|
@@ -47,6 +48,7 @@ All options are case-insensitive and accept `--name value` or `--name=value`. An
 | `--status-file <path>` | 0.4.0 | With `--headless`: keep a JSON status file up to date (full path) |
 | `--timeout <10–3600>` | 0.4.0 | With `--headless`: seconds from start until the frame-rate cap must be applied (default 180) |
 | `--stop` | 0.4.0 | Stop the running session, restore the game and close that instance; must be alone |
+| `--end-game` | 0.6.0 | Stop the session, restore and end the game, then close that instance. Must be used alone |
 | `--window-mode default\|fullscreen\|windowed` | 0.6.0 | Use the game's window mode, full screen, or a window at launch |
 | `--resolution default\|screen\|<width>x<height>` | 0.6.0 | Use the game's resolution, the primary screen's resolution, or a fixed size at launch |
 
@@ -58,7 +60,8 @@ Only one HNAUnlocker runs per Windows session (mutex `HNAUnlocker`). A second in
 
 - **Window instance:** values are applied as if changed in the window; `--launch`/`--attach` start a session unless one is already running (then exit 7); `--stop` restores and closes the window (exit 0, or 5 if restoration failed); `--headless` is refused with exit 7.
 - **Headless instance:** `--fps`, `--fov`, `--anti-fade` (applied live, exit 0) and `--stop` (restores, then the headless process exits; the caller gets 0 or 5) are accepted. Since 0.5.0, another `--headless --launch`/`--attach` for the same game (same `--game`, or none) is not a second session: its values are applied and it exits 0; one for a different game is refused with 7. While the session is degraded every forwarded command is answered at once with 10.
-- `--stop` with nothing running exits 9.
+- `--end-game` works with window and headless instances. After restoring the game, it asks the attached game process to close. If the game is still running after 15 seconds, the tool forcibly ends it and logs the action. The game stays open if restoration fails.
+- `--stop` or `--end-game` with no running instance exits 9.
 
 ### Headless mode
 
@@ -132,11 +135,11 @@ These values are stable; new codes are only ever added.
 | 2 | `bad-arguments` | Invalid command line |
 | 3 | `game-not-found` | Game path missing or invalid, no running game to attach to, or the game could not be started |
 | 4 | `timeout` | The game did not appear or load in time |
-| 5 | `patch-failed` | Attaching, patching or restoring failed |
+| 5 | `patch-failed` | Attaching, patching, restoring or ending the game failed |
 | 6 | `unsupported-game` | The frame-rate cap could not be located in this game build |
 | 7 | `refused` | The running instance refused or did not answer the forwarded command |
 | 8 | `not-elevated` | Administrator rights are required |
-| 9 | `not-running` | `--stop` with no running instance |
+| 9 | `not-running` | `--stop` or `--end-game` with no running instance |
 | 10 | `session-degraded` | Answer to a forwarded command while patches wait for restoration (0.5.0) |
 
 `--capabilities` also lists `features` with the version each appeared in (`attach-running-game`, `adopt-leftover-patches`, `forward-to-attached-session`, `reopen-on-access-lost` and `degraded-state` since 0.5.0).

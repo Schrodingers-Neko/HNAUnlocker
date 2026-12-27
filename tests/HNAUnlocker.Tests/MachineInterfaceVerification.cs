@@ -67,6 +67,11 @@ internal static class MachineInterfaceVerification
         JsonElement fps = root.GetProperty("options").EnumerateArray().First(o => o.GetProperty("name").GetString() == "--fps");
         check(fps.GetProperty("value").GetString() == "integer" && fps.GetProperty("min").GetDouble() == 10 && fps.GetProperty("max").GetDouble() == 240,
             "value options carry their kind and range");
+        JsonElement endGame = root.GetProperty("options").EnumerateArray().First(o => o.GetProperty("name").GetString() == "--end-game");
+        check(endGame.GetProperty("alone").GetBoolean() && !endGame.GetProperty("headlessOnly").GetBoolean()
+            && endGame.GetProperty("since").GetString() == "0.6.0"
+            && root.GetProperty("forwardedToRunningInstance").EnumerateArray().Any(o => o.GetString() == "--end-game"),
+            "capabilities advertise --end-game as a standalone forwarded command since 0.6.0");
         check(root.GetProperty("exitCodes").EnumerateObject().Select(p => (int.Parse(p.Name), p.Value.GetString()))
                 .SequenceEqual(ExitCodes.Names.Select(p => (p.Key, p.Value)))
             && root.GetProperty("statusStates").EnumerateArray().Select(e => e.GetString()).SequenceEqual(StatusStates.All)
@@ -101,6 +106,7 @@ internal static class MachineInterfaceVerification
             && features.TryGetValue("degraded-state", out string degraded) && degraded == "0.5.0"
             && features.TryGetValue("reopen-on-access-lost", out string reopen) && reopen == "0.5.0"
             && features.TryGetValue("forward-to-attached-session", out string forward) && forward == "0.5.0"
+            && features.TryGetValue("end-game", out string endGame) && endGame == "0.6.0"
             && features.TryGetValue("headless", out string headless) && headless == "0.4.0",
             "capabilities advertise attaching, taking over leftovers and degraded mode with their since versions");
     }

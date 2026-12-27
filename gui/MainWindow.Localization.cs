@@ -97,6 +97,7 @@ namespace HNAUnlocker
                 StartButtonText.Text = L10n.T("Ui.LaunchGame");
                 AttachButtonText.Text = L10n.T("Ui.AttachGame");
                 StopButtonText.Text = L10n.T("Ui.StopRestore");
+                EndGameButtonText.Text = L10n.T("Ui.EndGame");
                 // WinUI caches selection text; reselect while change handlers are guarded.
                 int graphicsSourceIndex = GraphicsSourceBox.SelectedIndex;
                 GraphicsSourceBox.SelectedItem = null;
@@ -174,6 +175,7 @@ namespace HNAUnlocker
                 LocalizeControl(StartButton, "Ui.LaunchGame", "Ui.LaunchGameTip");
                 LocalizeControl(AttachButton, "Ui.AttachGame", "Ui.AttachGameTip");
                 LocalizeControl(StopButton, "Ui.StopRestore", "Ui.StopRestoreTip");
+                LocalizeControl(EndGameButton, "Ui.EndGame", "Ui.EndGameTip");
                 foreach (var child in PresetPanel.Children)
                     if (child is ToggleButton button && button.Tag is int value)
                     {

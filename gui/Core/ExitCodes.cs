@@ -119,6 +119,7 @@ namespace HNAUnlocker.Core
         bool RestoreComplete { get; }
         void Start(uint pid = 0, bool launchIfMissing = false);
         void Stop();
+        string EndGame(Action<string> log);
         void ApplyFov();
         void ApplyAntiFade();
     }

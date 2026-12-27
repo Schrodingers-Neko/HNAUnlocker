@@ -110,7 +110,7 @@ namespace HNAUnlocker
                 return ForwardToRunningInstance(args, parsed ? options : null, machine);
             }
 
-            if (parsed && options.Stop)
+            if (parsed && options.StopsSession)
             {
                 ConsoleOutput.Error(L10n.T("Cli.NothingToStop") + Environment.NewLine);
                 return ExitCodes.NotRunning;
@@ -176,7 +176,7 @@ namespace HNAUnlocker
         // ------------------------------------------------------------------ second invocation
         private static int ForwardToRunningInstance(string[] args, CommandLineOptions options, bool machine)
         {
-            TimeSpan replyTimeout = options?.Stop == true
+            TimeSpan replyTimeout = options?.StopsSession == true
                 ? ControlChannel.HandlerTimeout + TimeSpan.FromSeconds(15) : TimeSpan.FromSeconds(20);
             string self = Environment.ProcessPath;
             ControlReply reply = ControlChannel.Send(ControlChannel.DefaultPipeName, args, replyTimeout,

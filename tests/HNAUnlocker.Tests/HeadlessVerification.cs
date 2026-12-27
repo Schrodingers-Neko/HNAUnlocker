@@ -30,6 +30,7 @@ internal static class HeadlessVerification
         public uint StartedPid;
         public bool StartedLaunch;
         public Action<FakeSession> OnStart, OnStop;
+        public Action<FakeSession> OnEndGame;
 
         public void Start(uint pid = 0, bool launchIfMissing = false)
         {
@@ -38,6 +39,11 @@ internal static class HeadlessVerification
             OnStart?.Invoke(this);
         }
         public void Stop() { Stops++; OnStop?.Invoke(this); }
+        public string EndGame(Action<string> log)
+        {
+            OnEndGame?.Invoke(this);
+            return null;
+        }
         public void ApplyFov() => FovApplies++;
         public void ApplyAntiFade() => AntiFadeApplies++;
 
@@ -107,6 +113,7 @@ internal static class HeadlessVerification
             VerifyFailures(check);
             VerifyAttach(check);
             VerifyForwarded(check);
+            VerifyEndGame(check);
             VerifySnapshots(check);
             VerifyDegraded(check);
             VerifyAttachRunning(check);
@@ -372,6 +379,49 @@ internal static class HeadlessVerification
             "a forwarded launch without --game is treated as the same game");
         check(other.Result.ExitCode == ExitCodes.Refused && attached.Session.Config.TargetFramerate == 75 && attachedCode == ExitCodes.Ok,
             "a forwarded attach for a different game is refused with 7 and changes nothing");
+    }
+
+    private static void VerifyEndGame(Action<bool, string> check)
+    {
+        foreach (bool restores in new[] { true, false })
+        {
+            Task<ControlReply> reply = null;
+            List<string> calls = new();
+            Harness h = null;
+            h = new Harness(Options("--headless", "--launch"), s =>
+            {
+                s.Activate(42);
+                s.OnEndGame = session => calls.Add(session.IsRunning ? "close before restore" : "close");
+                reply = h.Runner.Submit(Options("--end-game"));
+            }, s =>
+            {
+                calls.Add("restore");
+                if (!restores) s.Failure = SessionFailure.RestoreIncomplete;
+                s.End(restores ? SessionState.Idle : SessionState.Failed);
+            });
+            var (code, _) = h.Run();
+            check(restores
+                    ? code == ExitCodes.Ok && reply.Result.ExitCode == code && calls.SequenceEqual(new[] { "restore", "close" })
+                    : code == ExitCodes.PatchFailed && reply.Result.ExitCode == code && calls.SequenceEqual(new[] { "restore" }),
+                restores ? "--end-game closes only after headless restoration" : "--end-game reports failed restoration without closing");
+        }
+
+        var expected = new RunningGame(42, Game, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        foreach (var (actual, exits, expectedCalls) in new[]
+        {
+            (expected with { Path = @"D:\Other\NexusAnima.exe" }, false, Array.Empty<string>()),
+            (expected with { StartTime = expected.StartTime.Value.AddSeconds(1) }, false, Array.Empty<string>()),
+            (expected with { Path = Game.ToUpperInvariant() }, true, new[] { "close", "wait 15000" }),
+            (expected, false, new[] { "close", "wait 15000", "kill", "log" })
+        })
+        {
+            List<string> calls = new();
+            string error = GameProcessExit.End(expected, actual, () => calls.Add("close"),
+                milliseconds => { calls.Add($"wait {milliseconds}"); return exits; },
+                () => calls.Add("kill"), _ => calls.Add("log"));
+            check((error != null) == (expectedCalls.Length == 0) && calls.SequenceEqual(expectedCalls),
+                $"game close decision for path {actual.Path}, start time {actual.StartTime:O}, graceful exit {exits}");
+        }
     }
 
     private static void VerifySnapshots(Action<bool, string> check)

@@ -84,7 +84,7 @@ namespace HNAUnlocker.Core
             if (_finished) return Task.FromResult(new ControlReply(ExitCodes.Refused, L10n.T("Cli.Headless.Ended")));
             RequestKind kind;
             if (options == null) return Task.FromResult(new ControlReply(ExitCodes.Refused, L10n.T("Cli.Headless.RefusedForwarded")));
-            if (options.Stop) kind = RequestKind.Stop;
+            if (options.StopsSession) kind = RequestKind.Stop;
             else if (options.IsValueChangeOnly) kind = RequestKind.Values;
             // Another launch or attach for the same game: this session already holds it, so the values
             // are applied here instead of starting a second session (since 0.5.0).
@@ -159,7 +159,19 @@ namespace HNAUnlocker.Core
                     state = session.State;
                     bool failed = session.Failure != SessionFailure.None;
                     if (_stopRequests.Count > 0 && state is SessionState.Idle or SessionState.GameExited)
+                    {
+                        if (_stopRequests.Exists(stop => stop.Options.EndGame && !stop.Reply.Task.IsCompleted))
+                        {
+                            if (failed) return FinishFailure(session, StatusStates.GameExited);
+                            if (session.RestoreComplete && state != SessionState.GameExited)
+                                return Finish(ExitCodes.PatchFailed, "restore-incomplete",
+                                    L10n.T("Cli.Headless.RestoreIncomplete"), StatusStates.Error, session);
+                            string error = state == SessionState.Idle ? session.EndGame(_log) : null;
+                            if (error != null)
+                                return Finish(ExitCodes.PatchFailed, "end-game-failed", error, StatusStates.Error, session);
+                        }
                         return Finish(ExitCodes.Ok, null, L10n.T("Cli.Headless.Stopped"), StatusStates.Stopped, session);
+                    }
                     if (timedOut && !failed)
                         return Finish(ExitCodes.Timeout, "timeout", L10n.T("Cli.Headless.Timeout", (int)_timeouts.Game.TotalSeconds),
                             StatusStates.Error, session);
@@ -243,6 +255,11 @@ namespace HNAUnlocker.Core
                 }
                 if (request.Kind == RequestKind.Stop)
                 {
+                    if (request.Options.EndGame && restoreDeadline != null)
+                    {
+                        request.Reply.TrySetResult(new ControlReply(ExitCodes.Refused, L10n.T("Cli.Headless.Stopping")));
+                        continue;
+                    }
                     _stopRequests.Add(request);
                     if (restoreDeadline == null)
                     {
@@ -395,7 +412,7 @@ namespace HNAUnlocker.Core
         private void RejectQueued()
         {
             while (_requests.TryDequeue(out Request request))
-                request.Reply.TrySetResult(request.Kind == RequestKind.Stop
+                request.Reply.TrySetResult(request.Kind == RequestKind.Stop && !request.Options.EndGame
                     ? new ControlReply(ExitCodes.Ok, L10n.T("Cli.Headless.Ended"))
                     : new ControlReply(ExitCodes.Refused, L10n.T("Cli.Headless.Ended")));
         }

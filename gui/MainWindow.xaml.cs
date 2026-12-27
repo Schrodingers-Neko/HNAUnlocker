@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using HNAUnlocker.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -28,6 +29,7 @@ namespace HNAUnlocker
         private DispatcherTimer _saveTimer, _refreshTimer;
         private bool _started, _closed, _hidingToTray, _inTray;
         private bool _closePending, _closeCompleted, _switchingSession, _stoppingSession;
+        private bool _endingGame;
         private bool _sessionFailureReported;
         private string _sessionFailureReason;
         private bool _startupComplete, _setupInProgress, _dialogOpen, _pickingGame;
@@ -693,6 +695,60 @@ namespace HNAUnlocker
 
         private void OnStopClick(object sender, RoutedEventArgs e) => RequestStop();
 
+        private async void OnEndGameClick(object sender, RoutedEventArgs e)
+        {
+            if (_dialogOpen || _dialogRoot == null || !EndGameButton.IsEnabled) return;
+            var session = _session;
+            _dialogOpen = true;
+            try
+            {
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = _dialogRoot,
+                    Title = L10n.T("Ui.EndGame"),
+                    Content = L10n.T("Ui.EndGameWarning"),
+                    PrimaryButtonText = L10n.T("Ui.EndGame"),
+                    SecondaryButtonText = L10n.T("Ui.Cancel"),
+                    DefaultButton = ContentDialogButton.Secondary
+                };
+                ApplyDialogTheme(dialog);
+                if (await dialog.ShowAsync() == ContentDialogResult.Primary &&
+                    ReferenceEquals(session, _session) && EndGameButton.IsEnabled)
+                    await EndGameAsync();
+            }
+            catch (Exception ex) { App.WriteLog("End game", ex); }
+            finally { _dialogOpen = false; RefreshUpdatePresentation(); }
+        }
+
+        private async Task<ControlReply> EndGameAsync()
+        {
+            var session = _session;
+            if (_closed || _closePending || _endingGame || _stoppingSession || session?.IsRunning != true)
+                return new ControlReply(ExitCodes.Refused, L10n.T("Cli.Headless.Stopping"));
+
+            _endingGame = true;
+            string error;
+            try
+            {
+                RequestStop();
+                await session.Completion.WaitAsync(TimeSpan.FromSeconds(30));
+                error = await Task.Run(() => session.EndGame(message => App.WriteLog("End game", message)));
+            }
+            catch (TimeoutException)
+            {
+                error = L10n.T("Cli.Headless.RestoreIncomplete");
+            }
+            finally
+            {
+                _endingGame = false;
+                if (session.State == SessionState.GameExited) ScheduleGameExitClose(session);
+                RefreshPresentation();
+            }
+            if (error == null) return new ControlReply(ExitCodes.Ok);
+            Log(error);
+            return new ControlReply(ExitCodes.PatchFailed, error);
+        }
+
         private void RequestStop()
         {
             if (_closed || _closePending || _session?.IsRunning != true) return;
@@ -705,7 +761,7 @@ namespace HNAUnlocker
         // ------------------------------------------------------------------ session
         private async void BeginCloseAsync()
         {
-            if (_closed || _closePending) return;
+            if (_closed || _closePending || _endingGame) return;
             _closePending = true;
             _updateCancellation.Cancel();
             RefreshPresentation();

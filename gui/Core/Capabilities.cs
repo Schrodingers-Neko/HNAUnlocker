@@ -26,6 +26,7 @@ namespace HNAUnlocker.Core
             // Reopen the process once after it loses access; degraded state, leftover list, exit code 10.
             ("reopen-on-access-lost", "0.5.0"),
             ("degraded-state", "0.5.0"),
+            ("end-game", "0.6.0"),
         };
 
         public static string ToJson(string version)
@@ -82,7 +83,7 @@ namespace HNAUnlocker.Core
                 w.WriteEndArray();
 
                 w.WriteStartArray("forwardedToRunningInstance");
-                foreach (string name in new[] { "--fps", "--fov", "--anti-fade", "--stop" }) w.WriteStringValue(name);
+                foreach (string name in new[] { "--fps", "--fov", "--anti-fade", "--stop", "--end-game" }) w.WriteStringValue(name);
                 w.WriteEndArray();
                 w.WriteEndObject();
             }

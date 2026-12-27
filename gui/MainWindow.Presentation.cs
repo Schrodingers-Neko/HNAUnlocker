@@ -51,15 +51,15 @@ namespace HNAUnlocker
             if (_closed || StateTitle == null) return;
             var session = _session;
             bool running = session?.IsRunning == true;
-            bool blocked = _closePending || _switchingSession || _setupInProgress || _scanningGames || _pickingGame;
+            bool blocked = _closePending || _switchingSession || _setupInProgress || _scanningGames || _pickingGame || _endingGame;
             bool restoring = running && (_stoppingSession ||
                 session.State is SessionState.Failed or SessionState.GameExited or SessionState.Degraded);
             if (!running) _stoppingSession = false;
-            bool showStop = running || _switchingSession;
+            bool showStop = running || _switchingSession || _endingGame;
             StartButton.Visibility = AttachButton.Visibility = showStop ? Visibility.Collapsed : Visibility.Visible;
-            StopButton.Visibility = showStop ? Visibility.Visible : Visibility.Collapsed;
+            EndGameButton.Visibility = StopButton.Visibility = showStop ? Visibility.Visible : Visibility.Collapsed;
             StartButton.IsEnabled = AttachButton.IsEnabled = !showStop && CanChangeGameClient;
-            StopButton.IsEnabled = !blocked && running && !restoring;
+            EndGameButton.IsEnabled = StopButton.IsEnabled = !blocked && running && !restoring;
             RefreshClientPresentation();
             SaveButton.IsEnabled = !blocked;
             CreateShortcutButton.IsEnabled = !_closePending;
@@ -80,7 +80,13 @@ namespace HNAUnlocker
             RefreshUpdatePresentation();
             RefreshDiagnosticsExport();
 
-            if (_closePending || _switchingSession || restoring)
+            if (_endingGame && !running)
+            {
+                StateTitle.Text = L10n.T("Ui.EndGame");
+                StatusText.Text = L10n.T("Ui.StatusEndingGame");
+                SetStatusBadge("\uE895");
+            }
+            else if (_closePending || _switchingSession || restoring)
             {
                 StateTitle.Text = L10n.T(_closePending ? "Ui.StateExiting" :
                     _switchingSession ? "Ui.StatePreparing" : "Ui.StateRestoring");
