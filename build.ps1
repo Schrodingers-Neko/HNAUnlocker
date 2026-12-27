@@ -5,8 +5,7 @@
 [CmdletBinding()]
 param(
     [string]$Project,
-    [string]$OutDir,
-    [switch]$SelfContained
+    [string]$OutDir
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,7 +21,7 @@ $projectPath = [System.IO.Path]::GetFullPath((Resolve-Path -LiteralPath $Project
 $gui = Split-Path -Parent $projectPath
 $OutDir = [System.IO.Path]::GetFullPath($OutDir)
 $configuration = 'Release'
-$tfm = 'net8.0-windows10.0.22621.0'
+$tfm = 'net10.0-windows10.0.22621.0'
 $rid = 'win-x64'
 $bin = Join-Path $gui "bin\$configuration\$tfm\$rid"
 $obj = Join-Path $gui "obj\$configuration\$tfm\$rid"
@@ -37,12 +36,6 @@ if (Test-Path -LiteralPath $OutDir) {
 Write-Host "--- publishing HNAUnlocker to $OutDir ---" -ForegroundColor Green
 $arguments = @('publish', $projectPath, '-c', $configuration, '-r', $rid, '-o', $OutDir)
 $arguments += @('-p:PublishSingleFile=false', '-p:PublishTrimmed=false')
-if ($SelfContained) {
-    $arguments += @('--self-contained', 'true', '-p:WindowsAppSDKSelfContained=true')
-}
-else {
-    $arguments += @('--no-self-contained', '-p:WindowsAppSDKSelfContained=false')
-}
 & dotnet @arguments
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE." }
 
@@ -73,31 +66,27 @@ foreach ($document in @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md')) {
 Write-Host '--- collecting dependency licence texts and notices ---' -ForegroundColor Green
 $notices = & (Join-Path $repo 'scripts\Copy-ThirdPartyNotices.ps1') `
     -AssetsFile (Join-Path $gui 'obj\project.assets.json') `
-    -OutDir (Join-Path $OutDir 'ThirdPartyNotices') -SelfContained:$SelfContained
+    -OutDir (Join-Path $OutDir 'ThirdPartyNotices')
 Write-Host ("  packages: {0}; copied texts: {1}; packages without embedded texts: {2}" -f
     $notices.Packages, $notices.CopiedFiles, $notices.PackagesWithoutEmbeddedText) -ForegroundColor Cyan
 
 $required = @('HNAUnlocker.exe', 'HNAUnlocker.dll', 'HNAUnlocker.deps.json', 'HNAUnlocker.runtimeconfig.json',
               'LICENSE', 'THIRD_PARTY_NOTICES.md', 'ThirdPartyNotices\manifest.json',
-              'Assets\Fonts\MiSansVF.ttf', 'Assets\Fonts\MiSans-LICENSE.pdf', 'Assets\Fonts\NOTICE.md') + $resources
-if ($SelfContained) {
-    $required += @('coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll', 'System.Private.CoreLib.dll',
-                   'Microsoft.ui.xaml.dll', 'Microsoft.UI.Xaml.Controls.dll', 'Microsoft.UI.Xaml.Controls.pri',
-                   'Microsoft.WindowsAppRuntime.dll', 'Microsoft.WindowsAppRuntime.pri',
-                   'Microsoft.Windows.ApplicationModel.Resources.dll', 'MRM.dll',
-                   'Microsoft.UI.dll', 'Microsoft.UI.pri', 'Microsoft.UI.Windowing.dll', 'Microsoft.UI.Input.dll')
-}
+              'Assets\Fonts\MiSansVF.ttf', 'Assets\Fonts\MiSans-LICENSE.pdf', 'Assets\Fonts\NOTICE.md',
+              'coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll', 'System.Private.CoreLib.dll',
+              'Microsoft.ui.xaml.dll', 'Microsoft.UI.Xaml.Controls.dll', 'Microsoft.UI.Xaml.Controls.pri',
+              'Microsoft.WindowsAppRuntime.dll', 'Microsoft.WindowsAppRuntime.pri',
+              'Microsoft.Windows.ApplicationModel.Resources.dll', 'MRM.dll',
+              'Microsoft.UI.dll', 'Microsoft.UI.pri', 'Microsoft.UI.Windowing.dll', 'Microsoft.UI.Input.dll') + $resources
 $missing = @($required | Where-Object {
     $path = Join-Path $OutDir $_
     -not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -le 0
 })
 if ($missing.Count -gt 0) { throw "Deliverable incomplete; missing: $($missing -join ', ')" }
-if ($SelfContained) {
-    $runtime = Get-Content -LiteralPath (Join-Path $OutDir 'HNAUnlocker.runtimeconfig.json') -Raw | ConvertFrom-Json
-    if ($null -ne $runtime.runtimeOptions.framework -or $null -ne $runtime.runtimeOptions.frameworks -or
-        @($runtime.runtimeOptions.includedFrameworks | Where-Object { $_.name -eq 'Microsoft.NETCore.App' }).Count -ne 1) {
-        throw 'Self-contained publish still requires an installed .NET runtime.'
-    }
+$runtime = Get-Content -LiteralPath (Join-Path $OutDir 'HNAUnlocker.runtimeconfig.json') -Raw | ConvertFrom-Json
+if ($null -ne $runtime.runtimeOptions.framework -or $null -ne $runtime.runtimeOptions.frameworks -or
+    @($runtime.runtimeOptions.includedFrameworks | Where-Object { $_.name -eq 'Microsoft.NETCore.App' }).Count -ne 1) {
+    throw 'Self-contained publish still requires an installed .NET runtime.'
 }
 
 Write-Host "OK: published to $OutDir" -ForegroundColor Green

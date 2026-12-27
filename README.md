@@ -11,7 +11,7 @@
 
 ## 下载与启动
 
-从[发布页](https://github.com/Schrodingers-Neko/HNAUnlocker/releases)下载最新安装包 `HNAUnlocker-版本号-win-x64-Setup.exe`（可对照 `SHA256SUMS.txt` 校验 SHA-256）。需要 Windows 10 22H2（19045）或更新版本（x64）与管理员权限，缺少 .NET 8 或 Windows App Runtime 组件时安装程序会从微软下载。
+从[发布页](https://github.com/Schrodingers-Neko/HNAUnlocker/releases)下载最新安装包 `HNAUnlocker-版本号-win-x64-Setup.exe`（可对照 `SHA256SUMS.txt` 校验 SHA-256）。需要 Windows 10 22H2（19045）或更新版本（x64）与管理员权限。安装包内含 .NET 10 和 Windows App SDK 运行时，安装时无需下载运行时。
 
 1. 运行安装程序并使用快捷方式打开工具；首次启动会自动扫描 `NexusAnima.exe`（仅一个时自动保存，多个时供选择，未找到时可手动浏览）。
 2. 设置目标帧率与选项后，点击「启动游戏」，或点击「连接游戏」附加到已运行的客户端。

@@ -27,8 +27,8 @@ Windows App SDK 会引入多个子包。实际依赖与版本以还原后的 `pr
 
 ### 运行时
 
-- .NET 8 运行时；本项目不要求 Windows Desktop Runtime。具体许可和第三方通知以所用 .NET 发行版为准。
-- Windows App Runtime / Windows App SDK 组件，适用其随附许可与通知。
+- 随应用分发的 .NET 10 运行时，适用所用 .NET 发行版的许可和第三方通知。
+- 随应用分发的 Windows App SDK 运行时组件，适用其随附许可与通知。
 - 由 Windows 提供的系统 DLL，不随本源码仓库分发。
 
 ### 二进制分发
@@ -70,8 +70,8 @@ Windows App SDK brings in multiple subpackages. The restored `project.assets.jso
 
 ### Runtimes
 
-- The .NET 8 runtime; this project does not require Windows Desktop Runtime. The applicable licenses and third-party notices depend on the .NET distribution used.
-- Windows App Runtime / Windows App SDK components, under their accompanying licenses and notices.
+- The bundled .NET 10 runtime, under the licenses and third-party notices of the .NET distribution used.
+- Bundled Windows App SDK runtime components, under their accompanying licenses and notices.
 - System DLLs supplied by Windows, which are not distributed in this source repository.
 
 ### Binary Distribution

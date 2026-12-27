@@ -11,7 +11,7 @@ An FPS unlocker for **Honkai: Nexus Anima** (`NexusAnima.exe`), adapted from [L1
 
 ## Download and launch
 
-Download the latest `HNAUnlocker-version-win-x64-Setup.exe` from [GitHub Releases](https://github.com/Schrodingers-Neko/HNAUnlocker/releases) (verify SHA-256 against `SHA256SUMS.txt`). Requires Windows 10 22H2 (build 19045) or later (x64) and administrator privileges; Setup downloads missing .NET 8 and Windows App Runtime components from Microsoft.
+Download the latest `HNAUnlocker-version-win-x64-Setup.exe` from [GitHub Releases](https://github.com/Schrodingers-Neko/HNAUnlocker/releases) (verify SHA-256 against `SHA256SUMS.txt`). Requires Windows 10 22H2 (build 19045) or later (x64) and administrator privileges. Setup bundles .NET 10 and the Windows App SDK runtime, so installation requires no runtime downloads.
 
 1. Run the installer and open the app from its shortcut. On first launch it scans for `NexusAnima.exe` (auto-saves a single match, prompts if multiple are found, or lets you browse manually).
 2. Configure your target FPS and options, then click **Launch game** or **Connect to game** to attach to a running client.

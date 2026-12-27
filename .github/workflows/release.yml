@@ -22,7 +22,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       - name: Restore
         run: dotnet restore .\gui\HNAUnlocker.csproj -r win-x64
@@ -37,14 +37,14 @@ jobs:
       - name: Test dependency notice packaging
         run: powershell -NoProfile -File .\tests\Packaging.Tests.ps1
 
-      - name: Test installer metadata and cleanup inventory
+      - name: Test installer metadata
         run: powershell -NoProfile -File .\tests\InstallerMetadata.Tests.ps1
 
       - name: Test release asset preparation
         shell: pwsh
         run: .\tests\ReleaseAssets.Tests.ps1
 
-      - name: Install pinned native fixture and installer compiler
+      - name: Install pinned installer compiler
         shell: pwsh
         timeout-minutes: 5
         run: |
@@ -68,13 +68,6 @@ jobs:
           if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) { throw 'The pinned compiler is missing.' }
           $version = (& $compiler --version | Out-String).Trim()
           if ($LASTEXITCODE -ne 0 -or $version -cne '7.1.0') { throw 'The pinned compiler version is incorrect.' }
-
-      - name: Test native installer fixtures and negative control
-        shell: pwsh
-        timeout-minutes: 5
-        # Only lowest-privilege synthetic fixtures execute, never the production application installer.
-        run: |
-          & .\tests\NativeFixtures.Tests.ps1 -CompilerPath (Join-Path $env:RUNNER_TEMP 'inno-7.1.0\ISCC.exe') -EvidenceDir (Join-Path $env:RUNNER_TEMP 'native-fixture-evidence')
 
       - name: Build installer and prepare release assets
         shell: pwsh

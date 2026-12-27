@@ -59,16 +59,16 @@ function New-Fixture {
   <licenseUrl>https://example.invalid/reference-license</licenseUrl>
 </metadata></package>
 '@
-    Write-FixtureFile $cache 'example.runtime.win-x64\8.0.0\example.runtime.win-x64.nuspec' @'
+    Write-FixtureFile $cache 'example.runtime.win-x64\10.0.0\example.runtime.win-x64.nuspec' @'
 <?xml version="1.0" encoding="utf-8"?>
 <package><metadata>
-  <id>Example.Runtime.win-x64</id><version>8.0.0</version>
+  <id>Example.Runtime.win-x64</id><version>10.0.0</version>
   <license type="expression">MIT</license>
   <licenseUrl>https://example.invalid/runtime-license</licenseUrl>
 </metadata></package>
 '@
-    Write-FixtureFile $cache 'example.runtime.win-x64\8.0.0\LICENSE.TXT' 'Authored runtime license.'
-    Write-FixtureFile $cache 'example.runtime.win-x64\8.0.0\THIRD-PARTY-NOTICES.TXT' 'Authored runtime third-party notice.'
+    Write-FixtureFile $cache 'example.runtime.win-x64\10.0.0\LICENSE.TXT' 'Authored runtime license.'
+    Write-FixtureFile $cache 'example.runtime.win-x64\10.0.0\THIRD-PARTY-NOTICES.TXT' 'Authored runtime third-party notice.'
     $folders = [ordered]@{}
     $folders[$cache + [IO.Path]::DirectorySeparatorChar] = @{}
     $assets = [ordered]@{
@@ -83,10 +83,10 @@ function New-Fixture {
         }
         project = [ordered]@{
             frameworks = [ordered]@{
-                'net8.0-windows' = [ordered]@{
+                'net10.0-windows' = [ordered]@{
                     downloadDependencies = @(
                         @{ name = 'Example.Reference'; version = '[2.0.0, 2.0.0]' }
-                        @{ name = 'Example.Runtime.win-x64'; version = '[8.0.0]' }
+                        @{ name = 'Example.Runtime.win-x64'; version = '[10.0.0]' }
                     )
                 }
             }
@@ -101,13 +101,13 @@ function New-Fixture {
     }
 }
 
-function Invoke-Collector($Fixture, [switch]$SelfContained) {
+function Invoke-Collector($Fixture) {
     [IO.File]::WriteAllText($Fixture.AssetsPath, ($Fixture.Assets | ConvertTo-Json -Depth 20),
         (New-Object Text.UTF8Encoding($false)))
     if (-not (Test-Path -LiteralPath $collector -PathType Leaf)) {
         throw 'Notice collector is not implemented; dependency license texts are missing.'
     }
-    & $collector -AssetsFile $Fixture.AssetsPath -OutDir $Fixture.Output -SelfContained:$SelfContained | Out-Null
+    & $collector -AssetsFile $Fixture.AssetsPath -OutDir $Fixture.Output | Out-Null
 }
 
 function Read-Manifest($Fixture) {
@@ -151,13 +151,12 @@ try {
     }
     Invoke-Test 'Includes runtime download licenses and explicit coverage boundaries' {
         $fixture = New-Fixture
-        Invoke-Collector $fixture -SelfContained
+        Invoke-Collector $fixture
         $manifest = Read-Manifest $fixture
         $package = @($manifest.packages | Where-Object { $_.id -eq 'Example.Runtime.win-x64' })[0]
         Assert-Equal $package.license.type 'expression' 'SPDX expression source was lost'
         Assert-Equal $package.license.value 'MIT' 'SPDX expression changed'
         Assert-Equal @($package.copiedFiles).Count 2 'Runtime notices were omitted'
-        Assert-True $manifest.scope.selfContainedRequested 'Self-contained mode was not recorded.'
         Assert-True (@($manifest.scope.manualReview).Count -gt 0) 'Unlisted runtime/SDK coverage boundary is missing.'
     }
     Invoke-Test 'Manifest contains no machine paths and only valid copied-file references' {
@@ -175,7 +174,7 @@ try {
     }
     Invoke-Test 'Deduplicates a package present in both assets sources' {
         $fixture = New-Fixture
-        $fixture.Assets.project.frameworks.'net8.0-windows'.downloadDependencies += @{ name = 'example.library'; version = '[1.2.3, 1.2.3]' }
+        $fixture.Assets.project.frameworks.'net10.0-windows'.downloadDependencies += @{ name = 'example.library'; version = '[1.2.3, 1.2.3]' }
         Invoke-Collector $fixture
         $packages = @((Read-Manifest $fixture).packages | Where-Object { $_.id -eq 'Example.Library' })
         Assert-Equal $packages.Count 1 'The same package was inventoried twice'
@@ -269,7 +268,7 @@ try {
     }
     Invoke-Test 'Rejects non-exact download dependency versions' {
         $fixture = New-Fixture
-        $fixture.Assets.project.frameworks.'net8.0-windows'.downloadDependencies[0].version = '[2.0.0, 3.0.0)'
+        $fixture.Assets.project.frameworks.'net10.0-windows'.downloadDependencies[0].version = '[2.0.0, 3.0.0)'
         Assert-Throws { Invoke-Collector $fixture }
     }
     Invoke-Test 'Rejects local paths masquerading as license URLs' {

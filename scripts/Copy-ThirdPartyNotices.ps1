@@ -2,8 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$AssetsFile,
-    [Parameter(Mandatory = $true)][string]$OutDir,
-    [switch]$SelfContained
+    [Parameter(Mandatory = $true)][string]$OutDir
 )
 
 $ErrorActionPreference = 'Stop'
@@ -66,7 +65,7 @@ function Add-Package([string]$Id, [string]$Version, [string]$Origin, [string]$Re
 if (-not (Test-Path -LiteralPath $AssetsFile -PathType Leaf)) { throw 'NuGet assets file is missing.' }
 Assert-NoReparsePoint $AssetsFile
 $assets = Get-Content -LiteralPath $AssetsFile -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($assets.version -ne 3) { throw 'Unsupported NuGet assets format.' }
+if ($assets.version -ne 3 -and $assets.version -ne 4) { throw 'Unsupported NuGet assets format.' }
 $roots = @($assets.packageFolders.PSObject.Properties.Name)
 if ($roots.Count -eq 0) { throw 'NuGet assets do not identify a package cache.' }
 foreach ($root in $roots) {
@@ -220,7 +219,6 @@ $manifest = [ordered]@{
     schemaVersion = 1
     scope = [ordered]@{
         source = 'NuGet assets libraries and framework downloadDependencies'
-        selfContainedRequested = [bool]$SelfContained
         manualReview = @(
             'Only packages recorded in these NuGet assets are inventoried; review the actual published components separately.'
             'SDK, operating-system components, and runtime packs absent from these assets require separate review, including self-contained deployments.'
