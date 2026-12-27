@@ -17,6 +17,25 @@ internal static class PreferencesVerification
         check(legacy.TargetFramerate == 165 && legacy.FovDelta == 8.5 &&
               legacy.UseMobileUI && legacy.Language == "ja-JP",
             "new preferences preserve legacy game and language settings");
+        check(legacy.WindowMode == LaunchWindowMode.Default && legacy.Resolution == LaunchResolution.Follow,
+            "older settings follow the game's window mode and resolution");
+
+        foreach (var (mode, resolution, stored) in new[]
+        {
+            (LaunchWindowMode.Default, LaunchResolution.Follow, "follow"),
+            (LaunchWindowMode.Fullscreen, LaunchResolution.MainScreen, "screen"),
+            (LaunchWindowMode.Windowed, LaunchResolution.Fixed(1920, 1080), "1920x1080"),
+        })
+        {
+            var preset = new UnlockConfig { WindowMode = mode, Resolution = resolution };
+            string json = JsonSerializer.Serialize(preset.Clone());
+            using var saved = JsonDocument.Parse(json);
+            var loaded = JsonSerializer.Deserialize<UnlockConfig>(json);
+            loaded.Normalize();
+            check(saved.RootElement.GetProperty("Resolution").GetString() == stored
+                && loaded.WindowMode == mode && loaded.Resolution == resolution,
+                $"window mode and {stored} survive settings serialization and session snapshots");
+        }
 
         foreach (bool enabled in new[] { false, true })
         {

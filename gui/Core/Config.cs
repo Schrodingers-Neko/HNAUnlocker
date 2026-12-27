@@ -43,6 +43,8 @@ namespace HNAUnlocker.Core
         public double SafeAreaHorizontalPercent { get; set; } = SafeAreaHorizontalDefault;
         public string Language { get; set; } = "auto";
         public AppThemePreference Theme { get; set; } = AppThemePreference.System;
+        public LaunchWindowMode WindowMode { get; set; }
+        public LaunchResolution Resolution { get; set; }
 
         /// <summary>Extra NexusAnima.exe arguments from the command line (after --); never saved.</summary>
         [JsonIgnore]
@@ -89,6 +91,7 @@ namespace HNAUnlocker.Core
             SafeAreaHorizontalPercent = Math.Clamp(SafeAreaHorizontalPercent, 0, SafeAreaMaxPercent);
             Language = L10n.NormalizePreference(Language);
             if (!Enum.IsDefined(Theme)) Theme = AppThemePreference.System;
+            if (!Enum.IsDefined(WindowMode)) WindowMode = LaunchWindowMode.Default;
         }
 
         public UnlockConfig Clone() => new UnlockConfig
@@ -109,6 +112,8 @@ namespace HNAUnlocker.Core
             SafeAreaHorizontalPercent = SafeAreaHorizontalPercent,
             Language = Language,
             Theme = Theme,
+            WindowMode = WindowMode,
+            Resolution = Resolution,
             GameArguments = GameArguments?.ToArray() ?? Array.Empty<string>(),
         };
 

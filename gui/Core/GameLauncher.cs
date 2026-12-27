@@ -11,6 +11,13 @@ namespace HNAUnlocker.Core
         public static IReadOnlyList<string> MobileArguments(string executable, MobileGraphicsSource source, Action<string> log = null) =>
             MobileLaunchSettings.BuildArguments(executable, source, log);
 
+        internal static IReadOnlyList<string> WindowArguments(LaunchWindowMode mode) => mode switch
+        {
+            LaunchWindowMode.Fullscreen => ["-screen-fullscreen", "1"],
+            LaunchWindowMode.Windowed => ["-screen-fullscreen", "0"],
+            _ => [],
+        };
+
         public static uint Launch(UnlockConfig config, Action<string> log = null,
             System.Threading.CancellationToken cancellationToken = default)
         {
@@ -38,8 +45,16 @@ namespace HNAUnlocker.Core
                 WorkingDirectory = Path.GetDirectoryName(config.ProcessPath),
                 UseShellExecute = false,
             };
+            foreach (string argument in WindowArguments(config.WindowMode)) start.ArgumentList.Add(argument);
             foreach (string argument in extra) start.ArgumentList.Add(argument);
             if (extra.Length > 0) log?.Invoke(L10n.T("Runtime.Launcher.GameArguments", CommandLineOptions.Join(extra)));
+            var screen = config.Resolution == LaunchResolution.Follow ? null : ScreenSizes.ReadMain();
+            cancellationToken.ThrowIfCancellationRequested();
+            if (config.Resolution != LaunchResolution.Follow && screen == null)
+                log?.Invoke(L10n.T("Runtime.Launcher.ScreenSizeUnavailable"));
+            if (config.WindowMode != LaunchWindowMode.Default || screen != null)
+                GameWindowSettings.ApplyToGame(config.ProcessPath, config.WindowMode,
+                    screen?.Resolve(config.Resolution), screen?.Current, log);
             cancellationToken.ThrowIfCancellationRequested();
             using var process = Process.Start(start) ?? throw new SessionFailureException(SessionFailure.GameNotFound, L10n.T("Runtime.Launcher.StartFailed"));
             return checked((uint)process.Id);

@@ -261,6 +261,51 @@ namespace HNAUnlocker
             RefreshPresentation();
         }
 
+        private void OnWindowModeChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_initializing || _closed || _closePending || _applyingCommandLine || WindowModeBox.SelectedIndex < 0) return;
+            ClearRunOnly(RunOnlyWindowMode);
+            _config.WindowMode = (LaunchWindowMode)WindowModeBox.SelectedIndex;
+        }
+
+        private void OnResolutionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_initializing || _closed || _closePending || ResolutionBox.SelectedItem is not ComboBoxItem item
+                || item.Tag is not LaunchResolution resolution) return;
+            ClearRunOnly(RunOnlyResolution);
+            _config.Resolution = resolution;
+        }
+
+        private void OnResolutionDropDownOpened(object sender, object e) => RefreshResolutionChoices();
+
+        private void RefreshResolutionChoices()
+        {
+            var screen = ScreenSizes.ReadMain();
+            bool wasInitializing = _initializing;
+            _initializing = true;
+            try
+            {
+                ResolutionBox.Items.Clear();
+                AddChoice(LaunchResolution.Follow, L10n.T("Ui.GameDefault"));
+                AddChoice(LaunchResolution.MainScreen, screen == null ? L10n.T("Ui.ScreenResolution")
+                    : L10n.T("Ui.ScreenResolutionWithSize", screen.Current.Width, screen.Current.Height));
+                ResolutionBox.SelectedIndex = _config.Resolution == LaunchResolution.Follow ? 0 : 1;
+                if (screen != null)
+                {
+                    foreach (var size in screen.Smaller)
+                        AddChoice(LaunchResolution.Fixed(size.Width, size.Height), $"{size.Width} × {size.Height}");
+                }
+            }
+            finally { _initializing = wasInitializing; }
+
+            void AddChoice(LaunchResolution resolution, string label)
+            {
+                var item = new ComboBoxItem { Content = label, Tag = resolution };
+                ResolutionBox.Items.Add(item);
+                if (_config.Resolution == resolution) ResolutionBox.SelectedItem = item;
+            }
+        }
+
         private void OnGraphicsSourceChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_initializing || _closed || _closePending) return;

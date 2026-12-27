@@ -119,6 +119,54 @@
     "ja-JP": "モバイル UI",
     "ko-KR": "모바일 UI"
   },
+  "Ui.LaunchDisplay": {
+    "zh-CN": "启动时的显示设置",
+    "en-US": "Display at launch",
+    "ja-JP": "起動時の表示設定",
+    "ko-KR": "시작 시 디스플레이 설정"
+  },
+  "Ui.WindowMode": {
+    "zh-CN": "窗口模式",
+    "en-US": "Window mode",
+    "ja-JP": "ウィンドウモード",
+    "ko-KR": "창 모드"
+  },
+  "Ui.GameDefault": {
+    "zh-CN": "使用游戏设置",
+    "en-US": "Use game setting",
+    "ja-JP": "ゲームの設定を使用",
+    "ko-KR": "게임 설정 사용"
+  },
+  "Ui.WindowModeFullscreen": {
+    "zh-CN": "全屏",
+    "en-US": "Full screen",
+    "ja-JP": "全画面",
+    "ko-KR": "전체 화면"
+  },
+  "Ui.WindowModeWindowed": {
+    "zh-CN": "窗口化",
+    "en-US": "Windowed",
+    "ja-JP": "ウィンドウ表示",
+    "ko-KR": "창 모드"
+  },
+  "Ui.Resolution": {
+    "zh-CN": "分辨率",
+    "en-US": "Resolution",
+    "ja-JP": "解像度",
+    "ko-KR": "해상도"
+  },
+  "Ui.ScreenResolution": {
+    "zh-CN": "屏幕分辨率",
+    "en-US": "Screen resolution",
+    "ja-JP": "画面の解像度",
+    "ko-KR": "화면 해상도"
+  },
+  "Ui.ScreenResolutionWithSize": {
+    "zh-CN": "屏幕分辨率（{0} × {1}）",
+    "en-US": "Screen resolution ({0} × {1})",
+    "ja-JP": "画面の解像度（{0} × {1}）",
+    "ko-KR": "화면 해상도({0} × {1})"
+  },
   "Ui.NextGameLaunch": {
     "zh-CN": "下次由工具启动游戏时生效",
     "en-US": "Applies next time this tool launches the game",

@@ -278,7 +278,12 @@ namespace HNAUnlocker.Core
                 _config.DisableCameraFade = antiFade; target.DisableCameraFade = antiFade;
                 session?.ApplyAntiFade();
             }
-            if (!valuesOnly && options.GameArguments.Count > 0) _config.GameArguments = options.GameArguments.ToArray();
+            if (!valuesOnly)
+            {
+                if (options.GameArguments.Count > 0) _config.GameArguments = options.GameArguments.ToArray();
+                if (options.WindowMode is { } mode) _config.WindowMode = mode;
+                if (options.Resolution is { } resolution) _config.Resolution = resolution;
+            }
         }
 
         internal static string MapState(SessionState state) => state switch

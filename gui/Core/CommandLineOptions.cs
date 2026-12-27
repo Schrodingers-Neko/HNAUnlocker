@@ -24,7 +24,7 @@ namespace HNAUnlocker.Core
     public sealed class OptionInfo
     {
         public string Name { get; }
-        /// <summary>null for a flag, else integer, number, switch or path.</summary>
+        /// <summary>null for a flag, otherwise the kind of value it takes.</summary>
         public string ValueKind { get; }
         public double? Min { get; }
         public double? Max { get; }
@@ -76,6 +76,8 @@ namespace HNAUnlocker.Core
             new OptionInfo("--status-file", "path", headlessOnly: true, since: "0.4.0"),
             new OptionInfo("--timeout", "integer", TimeoutMin, TimeoutMax, headlessOnly: true, since: "0.4.0"),
             new OptionInfo("--stop", alone: true, since: "0.4.0"),
+            new OptionInfo("--window-mode", "default|fullscreen|windowed", since: "0.5.1"),
+            new OptionInfo("--resolution", "default|screen|<width>x<height>", since: "0.5.1"),
         };
 
         private static readonly Dictionary<string, OptionInfo> ByName =
@@ -86,6 +88,8 @@ namespace HNAUnlocker.Core
         public double? Fov { get; private set; }
         public bool? AntiFade { get; private set; }
         public bool? ExitWithGame { get; private set; }
+        public LaunchWindowMode? WindowMode { get; private set; }
+        public LaunchResolution? Resolution { get; private set; }
         public string GamePath { get; private set; }
         public bool Minimized { get; private set; }
         public bool ShowHelp { get; private set; }
@@ -99,7 +103,8 @@ namespace HNAUnlocker.Core
 
         public bool IsEmpty => Action == CommandLineAction.None && Fps == null && Fov == null && AntiFade == null
             && ExitWithGame == null && GamePath == null && !Minimized && !ShowHelp && GameArguments.Count == 0
-            && !PrintVersion && !PrintCapabilities && !Headless && StatusFile == null && TimeoutSeconds == null && !Stop;
+            && !PrintVersion && !PrintCapabilities && !Headless && StatusFile == null && TimeoutSeconds == null && !Stop
+            && WindowMode == null && Resolution == null;
 
         /// <summary>Run without a window: answers on stdout/exit code and never shows UI.</summary>
         public bool IsMachineMode => Headless || Stop || PrintVersion || PrintCapabilities;
@@ -107,20 +112,23 @@ namespace HNAUnlocker.Core
         /// <summary>Only --fps, --fov and --anti-fade: what a running headless session accepts.</summary>
         public bool IsValueChangeOnly => !IsEmpty && Action == CommandLineAction.None && GamePath == null && !Minimized
             && !ShowHelp && GameArguments.Count == 0 && ExitWithGame == null && !IsMachineMode
-            && StatusFile == null && TimeoutSeconds == null;
+            && StatusFile == null && TimeoutSeconds == null && WindowMode == null && Resolution == null;
 
         public int EffectiveTimeoutSeconds => TimeoutSeconds ?? DefaultTimeoutSeconds;
 
         public CommandLineOptions() { }
 
         /// <summary>Options for a preset shortcut built from the current window values.</summary>
-        public static CommandLineOptions ForShortcut(int fps, double fov, bool antiFade, string gamePath = null) =>
+        public static CommandLineOptions ForShortcut(int fps, double fov, bool antiFade, string gamePath = null,
+            LaunchWindowMode? windowMode = null, LaunchResolution? resolution = null) =>
             new CommandLineOptions
             {
                 Action = CommandLineAction.Launch,
                 Fps = Math.Clamp(fps, FpsMin, FpsMax),
                 Fov = Math.Round(Math.Clamp(fov, FovMin, FovMax), 2),
                 AntiFade = antiFade,
+                WindowMode = windowMode,
+                Resolution = resolution,
                 GamePath = string.IsNullOrWhiteSpace(gamePath) ? null : gamePath
             };
 
@@ -225,6 +233,23 @@ namespace HNAUnlocker.Core
                         { error = new CommandLineError("Cli.InvalidSwitch", name); return false; }
                         result.ExitWithGame = exitWithGame;
                         break;
+                    case "--window-mode":
+                        result.WindowMode = value.ToLowerInvariant() switch
+                        {
+                            "default" => LaunchWindowMode.Default,
+                            "fullscreen" => LaunchWindowMode.Fullscreen,
+                            "windowed" => LaunchWindowMode.Windowed,
+                            _ => null,
+                        };
+                        if (result.WindowMode == null)
+                        { error = new CommandLineError("Cli.InvalidWindowMode", value); return false; }
+                        break;
+                    case "--resolution":
+                        if (value.Equals("default", StringComparison.OrdinalIgnoreCase)) result.Resolution = LaunchResolution.Follow;
+                        else if (value.Equals("screen", StringComparison.OrdinalIgnoreCase)) result.Resolution = LaunchResolution.MainScreen;
+                        else if (LaunchResolution.TryParseSize(value.ToLowerInvariant(), out var resolution)) result.Resolution = resolution;
+                        else { error = new CommandLineError("Cli.InvalidResolution", value); return false; }
+                        break;
                     case "--game":
                         if (!IsGamePathShape(value)) { error = new CommandLineError("Cli.InvalidGamePath", value); return false; }
                         result.GamePath = Path.GetFullPath(value);
@@ -320,6 +345,12 @@ namespace HNAUnlocker.Core
             if (Minimized) args.Add("--minimized");
             if (StatusFile != null) { args.Add("--status-file"); args.Add(StatusFile); }
             if (TimeoutSeconds != null) { args.Add("--timeout"); args.Add(TimeoutSeconds.Value.ToString(CultureInfo.InvariantCulture)); }
+            if (WindowMode is { } mode) { args.Add("--window-mode"); args.Add(mode.ToString().ToLowerInvariant()); }
+            if (Resolution is { } resolution)
+            {
+                args.Add("--resolution");
+                args.Add(resolution == LaunchResolution.Follow ? "default" : resolution.ToString());
+            }
             if (GameArguments.Count > 0) { args.Add("--"); args.AddRange(GameArguments); }
             return args;
         }

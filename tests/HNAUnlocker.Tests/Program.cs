@@ -67,6 +67,8 @@ internal static class Program
             MappedImageVerification.Run(Check);
             SuspendedUnwindVerification.Run(Check);
             PreferencesVerification.Run(Check);
+            GameWindowSettingsVerification.Run(Check);
+            ScreenSizesVerification.Run(Check);
             UpdatePreferenceVerification.Run(Check);
             GameClientPathsVerification.Run(Check);
             GameDiscoveryVerification.Run(Check);

@@ -6,6 +6,8 @@
 
 本项目自行编写的源码以 **GPL-3.0-only** 发布，见 [LICENSE](LICENSE)。第三方组件遵循各自的许可，不因被本项目引用而改用 GPL。
 
+启动显示设置使用维护者授权的自有代码，移植自 `GameWindowSettings.cs`, `ScreenSizes.cs`、`LaunchResolution.cs` 和 `LaunchValues.cs`，验证用例移植自 `GameWindowSettingsTests.cs` 和 `ScreenSizesTests.cs`，均按本项目源码许可发布。
+
 构建依赖由 NuGet 还原；仓库中另附有作为应用资源使用的 MiSans 字体及其许可。源码仓库与自行构建的发布目录不是同一种分发内容。
 
 ### MiSans 字体
@@ -48,6 +50,8 @@ Windows App SDK 会引入多个子包。实际依赖与版本以还原后的 `pr
 ## English
 
 The source authored for this project is released under **GPL-3.0-only**; see [LICENSE](LICENSE). Third-party components retain their own licenses and do not become GPL-licensed merely because this project uses them.
+
+The maintainers contributed the launch display settings from their own `GameWindowSettings.cs`, `ScreenSizes.cs`, `LaunchResolution.cs`, and `LaunchValues.cs`, plus verification cases from `GameWindowSettingsTests.cs` and `ScreenSizesTests.cs`. These contributions use this project's source license.
 
 Build dependencies are restored through NuGet. The repository also includes the MiSans font and its license as application resources. The source repository and a built distribution contain different materials.
 

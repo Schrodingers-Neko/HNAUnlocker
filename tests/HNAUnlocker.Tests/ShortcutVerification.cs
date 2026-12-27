@@ -59,6 +59,16 @@ internal static class ShortcutVerification
             check(string.Equals(read.Target, exe, StringComparison.OrdinalIgnoreCase)
                 && read.Arguments == "--launch --fps 144 --fov 5 --anti-fade on",
                 "the written shortcut targets the app with the canonical preset arguments");
+
+            var displayPreset = CommandLineOptions.ForShortcut(144, 5, true,
+                windowMode: LaunchWindowMode.Windowed, resolution: LaunchResolution.Fixed(1920, 1080));
+            ShortcutResult display = DesktopShortcuts.Ensure(root, new[] { other }, exe, displayPreset, "HNAUnlocker 144 FPS", "fixture");
+            string displayArgs = ShellLink.Read(display.Path).Arguments;
+            check(display.Outcome == ShortcutOutcome.Created
+                && CommandLineOptions.TryParse(CommandLineOptions.Split(displayArgs), out var parsed, out _)
+                && parsed.IsEquivalentTo(displayPreset) && parsed.WindowMode == LaunchWindowMode.Windowed
+                && parsed.Resolution == LaunchResolution.Fixed(1920, 1080),
+                "shortcuts keep the window mode and resolution and distinguish different display presets");
         }
         finally
         {

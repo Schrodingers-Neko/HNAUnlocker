@@ -413,6 +413,27 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE7F4;" Style="{StaticResource CardIconStyle}" />
+                                <StackPanel Grid.Column="1" Spacing="8">
+                                    <TextBlock x:Name="LaunchDisplayTitle" Style="{StaticResource CardTitleStyle}" />
+                                    <TextBlock x:Name="LaunchDisplayHint" Style="{StaticResource SecondaryTextStyle}" />
+                                    <ComboBox x:Name="WindowModeBox" HorizontalAlignment="Stretch"
+                                              SelectionChanged="OnWindowModeChanged">
+                                        <ComboBoxItem x:Name="WindowModeDefaultItem" />
+                                        <ComboBoxItem x:Name="WindowModeFullscreenItem" />
+                                        <ComboBoxItem x:Name="WindowModeWindowedItem" />
+                                    </ComboBox>
+                                    <ComboBox x:Name="ResolutionBox" HorizontalAlignment="Stretch" MaxDropDownHeight="320"
+                                              SelectionChanged="OnResolutionChanged" DropDownOpened="OnResolutionDropDownOpened" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource CardStyle}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>

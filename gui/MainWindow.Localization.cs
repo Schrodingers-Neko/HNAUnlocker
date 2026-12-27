@@ -70,6 +70,15 @@ namespace HNAUnlocker
                 FpsUnitText.Text = L10n.T("Ui.FpsUnit");
                 FovLabel.Text = L10n.T("Ui.FovDelta");
                 AntiFadeLabel.Text = L10n.T("Ui.AntiFade");
+                LaunchDisplayTitle.Text = L10n.T("Ui.LaunchDisplay");
+                LaunchDisplayHint.Text = L10n.T("Ui.NextGameLaunch");
+                WindowModeBox.Header = L10n.T("Ui.WindowMode");
+                WindowModeDefaultItem.Content = L10n.T("Ui.GameDefault");
+                WindowModeFullscreenItem.Content = L10n.T("Ui.WindowModeFullscreen");
+                WindowModeWindowedItem.Content = L10n.T("Ui.WindowModeWindowed");
+                WindowModeBox.SelectedIndex = (int)_config.WindowMode;
+                ResolutionBox.Header = L10n.T("Ui.Resolution");
+                RefreshResolutionChoices();
                 StartupSectionTitle.Text = L10n.T("Ui.StartupSection");
                 MobileUiLabel.Text = L10n.T("Ui.MobileUi");
                 MobileUiHint.Text = L10n.T("Ui.NextGameLaunch");

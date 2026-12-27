@@ -18,12 +18,15 @@ namespace HNAUnlocker
     public sealed partial class MainWindow
     {
         private const string RunOnlyFps = "fps", RunOnlyFov = "fov", RunOnlyAntiFade = "anti-fade",
-            RunOnlyExitWithGame = "exit-with-game", RunOnlyGame = "game";
+            RunOnlyExitWithGame = "exit-with-game", RunOnlyGame = "game",
+            RunOnlyWindowMode = "window-mode", RunOnlyResolution = "resolution";
 
         private readonly HashSet<string> _runOnly = new(StringComparer.Ordinal);
         private int _savedFps;
         private double _savedFov;
         private bool _savedAntiFade, _savedExitWithGame;
+        private LaunchWindowMode _savedWindowMode;
+        private LaunchResolution _savedResolution;
         private string _savedProcessPath, _runOnlyGamePath;
         private string[] _savedGamePaths = Array.Empty<string>();
         private CommandLineOptions _startupOptions;
@@ -42,6 +45,8 @@ namespace HNAUnlocker
                 if (_runOnly.Contains(RunOnlyFov)) toSave.FovDelta = _savedFov;
                 if (_runOnly.Contains(RunOnlyAntiFade)) toSave.DisableCameraFade = _savedAntiFade;
                 if (_runOnly.Contains(RunOnlyExitWithGame)) toSave.ExitWithGame = _savedExitWithGame;
+                if (_runOnly.Contains(RunOnlyWindowMode)) toSave.WindowMode = _savedWindowMode;
+                if (_runOnly.Contains(RunOnlyResolution)) toSave.Resolution = _savedResolution;
                 if (_runOnly.Contains(RunOnlyGame))
                 {
                     toSave.ProcessPath = _savedProcessPath;
@@ -66,6 +71,8 @@ namespace HNAUnlocker
                 case RunOnlyFov: _savedFov = _config.FovDelta; break;
                 case RunOnlyAntiFade: _savedAntiFade = _config.DisableCameraFade; break;
                 case RunOnlyExitWithGame: _savedExitWithGame = _config.ExitWithGame; break;
+                case RunOnlyWindowMode: _savedWindowMode = _config.WindowMode; break;
+                case RunOnlyResolution: _savedResolution = _config.Resolution; break;
                 case RunOnlyGame:
                     _savedProcessPath = _config.ProcessPath;
                     _savedGamePaths = (_config.GamePaths ?? Array.Empty<string>()).ToArray();
@@ -137,6 +144,18 @@ namespace HNAUnlocker
                 }
                 if (options.GameArguments.Count > 0)
                     _config.GameArguments = options.GameArguments.ToArray();
+                if (options.WindowMode is { } mode)
+                {
+                    MarkRunOnly(RunOnlyWindowMode);
+                    _config.WindowMode = mode;
+                    WindowModeBox.SelectedIndex = (int)mode;
+                }
+                if (options.Resolution is { } resolution)
+                {
+                    MarkRunOnly(RunOnlyResolution);
+                    _config.Resolution = resolution;
+                    RefreshResolutionChoices();
+                }
             }
             finally { _applyingCommandLine = false; }
         }
@@ -311,7 +330,7 @@ namespace HNAUnlocker
                 string game = (_config.GamePaths?.Length ?? 0) > 1 && IsValidGamePath(_config.ProcessPath)
                     ? _config.ProcessPath : null;
                 var options = CommandLineOptions.ForShortcut(_config.TargetFramerate, _config.FovDelta,
-                    _config.DisableCameraFade, game);
+                    _config.DisableCameraFade, game, _config.WindowMode, _config.Resolution);
                 string arguments = CommandLineOptions.Join(options.ToArguments());
                 ShortcutResult result = DesktopShortcuts.Ensure(
                     Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),

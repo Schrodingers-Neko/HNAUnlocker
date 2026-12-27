@@ -9,6 +9,7 @@ internal static class CommandLineVerification
         VerifyParsing(check);
         VerifyRejections(check);
         VerifyRoundTrip(check);
+        VerifyLaunchDisplay(check);
         VerifyQuoting(check);
         VerifyMachineOptions(check);
         VerifyLocalization(check);
@@ -19,6 +20,32 @@ internal static class CommandLineVerification
 
     private static string ErrorKey(params string[] args) =>
         CommandLineOptions.TryParse(args, out _, out var error) ? null : error.Key;
+
+    private static void VerifyLaunchDisplay(Action<bool, string> check)
+    {
+        var full = Parse("--launch", "--WINDOW-MODE=FullScreen", "--resolution", "1920X1080", "--", "-popupwindow");
+        check(full?.WindowMode == LaunchWindowMode.Fullscreen && full.Resolution == LaunchResolution.Fixed(1920, 1080)
+            && full.GameArguments.SequenceEqual(["-popupwindow"]) && full.IsEquivalentTo(Parse(full.ToArguments().ToArray())),
+            "launch display options round-trip with the game's own arguments");
+        var window = Parse("--window-mode", "windowed", "--resolution=screen");
+        var defaults = Parse("--window-mode=default", "--resolution", "default");
+        check(window?.WindowMode == LaunchWindowMode.Windowed && window.Resolution == LaunchResolution.MainScreen
+            && defaults?.WindowMode == LaunchWindowMode.Default && defaults.Resolution == LaunchResolution.Follow
+            && !defaults.IsEmpty && !defaults.IsValueChangeOnly
+            && defaults.ToArguments().SequenceEqual(["--window-mode", "default", "--resolution", "default"]),
+            "explicit defaults and screen choices are distinct from absent options");
+        check(GameLauncher.WindowArguments(LaunchWindowMode.Default).Count == 0
+            && GameLauncher.WindowArguments(LaunchWindowMode.Windowed).SequenceEqual(["-screen-fullscreen", "0"])
+            && GameLauncher.WindowArguments(LaunchWindowMode.Fullscreen).SequenceEqual(["-screen-fullscreen", "1"]),
+            "desktop launch generates only the selected window-mode arguments");
+
+        foreach (string bad in new[] { "borderless", "1", "" })
+            check(ErrorKey("--fps", "144", "--window-mode=" + bad) == "Cli.InvalidWindowMode",
+                $"bad window mode '{bad}' rejects the whole command line");
+        foreach (string bad in new[] { "follow", "1920", "0x1080", "1920x-1", "1920x1080x1", "2147483648x1080", "1920x 1080", "" })
+            check(ErrorKey("--fps", "144", "--resolution=" + bad) == "Cli.InvalidResolution",
+                $"bad resolution '{bad}' rejects the whole command line");
+    }
 
     private static void VerifyParsing(Action<bool, string> check)
     {
@@ -197,7 +224,8 @@ internal static class CommandLineVerification
                 "Cli.InvalidSwitch", "Cli.InvalidGamePath", "Cli.ConflictingActions", "Cli.GameArgumentsNeedLaunch",
                 "Cli.GameNotFound", "Cli.HelpText", "Cli.HelpTitle", "Cli.ErrorTitle", "Cli.SeeHelp",
                 "Cli.CreateShortcut", "Cli.CreateShortcutTip", "Cli.ShortcutCreated", "Cli.ShortcutExists",
-                "Cli.ShortcutFailed", "Runtime.Session.GameArgumentsIgnoredRunning"
+                "Cli.ShortcutFailed", "Runtime.Session.GameArgumentsIgnoredRunning",
+                "Cli.InvalidWindowMode", "Cli.InvalidResolution"
             };
             foreach (string language in new[] { "zh-CN", "en-US", "ja-JP", "ko-KR" })
             {
@@ -205,7 +233,9 @@ internal static class CommandLineVerification
                 check(keys.All(key => L10n.T(key, "x", "y") is string text && text != key && text.Length > 0),
                     $"command-line messages resolve in {language}");
                 check(L10n.T("Cli.InvalidFps", "999").Contains("999") && L10n.T("Cli.ShortcutName", 144).Contains("144")
-                    && L10n.T("Cli.HelpText").Contains("--fps"),
+                    && L10n.T("Cli.HelpText").Contains("--fps")
+                    && L10n.T("Cli.HelpText").Contains("--window-mode default|fullscreen|windowed")
+                    && L10n.T("Cli.HelpText").Contains("--resolution default|screen|<width>x<height>"),
                     $"command-line messages keep their values and option names in {language}");
             }
         }

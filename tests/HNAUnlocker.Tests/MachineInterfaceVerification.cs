@@ -57,7 +57,8 @@ internal static class MachineInterfaceVerification
             && root.GetProperty("capabilitiesFormat").GetInt32() == Capabilities.FormatVersion
             && root.GetProperty("statusFormat").GetInt32() == StatusFile.FormatVersion,
             "capabilities report the app, version and both format versions");
-        check(names.SequenceEqual(CommandLineOptions.Options.Select(o => o.Name)),
+        check(names.SequenceEqual(CommandLineOptions.Options.Select(o => o.Name))
+            && names.Contains("--window-mode") && names.Contains("--resolution"),
             "capabilities list exactly the options the parser accepts");
         string[] contract = { "--launch", "--attach", "--fps", "--fov", "--anti-fade", "--exit-with-game", "--game", "--minimized", "--help" };
         check(contract.All(name => root.GetProperty("options").EnumerateArray()
@@ -80,6 +81,8 @@ internal static class MachineInterfaceVerification
                 "--fov" => new[] { "--fov", "1" },
                 "--anti-fade" or "--exit-with-game" => new[] { option.Name, "on" },
                 "--game" => new[] { "--game", @"C:\G\NexusAnima.exe" },
+                "--window-mode" => new[] { "--window-mode", "fullscreen" },
+                "--resolution" => new[] { "--resolution", "screen" },
                 "--status-file" => new[] { "--headless", "--launch", "--status-file", @"C:\T\s.json" },
                 "--timeout" => new[] { "--headless", "--launch", "--timeout", "60" },
                 "--headless" => new[] { "--headless", "--launch" },
