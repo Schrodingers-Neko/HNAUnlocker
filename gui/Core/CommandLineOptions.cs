@@ -76,8 +76,8 @@ namespace HNAUnlocker.Core
             new OptionInfo("--status-file", "path", headlessOnly: true, since: "0.4.0"),
             new OptionInfo("--timeout", "integer", TimeoutMin, TimeoutMax, headlessOnly: true, since: "0.4.0"),
             new OptionInfo("--stop", alone: true, since: "0.4.0"),
-            new OptionInfo("--window-mode", "default|fullscreen|windowed", since: "0.5.1"),
-            new OptionInfo("--resolution", "default|screen|<width>x<height>", since: "0.5.1"),
+            new OptionInfo("--window-mode", "default|fullscreen|windowed", since: "0.6.0"),
+            new OptionInfo("--resolution", "default|screen|<width>x<height>", since: "0.6.0"),
         };
 
         private static readonly Dictionary<string, OptionInfo> ByName =

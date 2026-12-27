@@ -47,8 +47,8 @@ All options are case-insensitive and accept `--name value` or `--name=value`. An
 | `--status-file <path>` | 0.4.0 | With `--headless`: keep a JSON status file up to date (full path) |
 | `--timeout <10–3600>` | 0.4.0 | With `--headless`: seconds from start until the frame-rate cap must be applied (default 180) |
 | `--stop` | 0.4.0 | Stop the running session, restore the game and close that instance; must be alone |
-| `--window-mode default\|fullscreen\|windowed` | Current source | Use the game's window mode, full screen, or a window at launch |
-| `--resolution default\|screen\|<width>x<height>` | Current source | Use the game's resolution, the primary screen's resolution, or a fixed size at launch |
+| `--window-mode default\|fullscreen\|windowed` | 0.6.0 | Use the game's window mode, full screen, or a window at launch |
+| `--resolution default\|screen\|<width>x<height>` | 0.6.0 | Use the game's resolution, the primary screen's resolution, or a fixed size at launch |
 
 `--version` and `--capabilities` never need administrator rights, never start the UI and never touch the game or the settings. Everything else needs an elevated process: window mode shows a UAC prompt when started unelevated, while machine mode never prompts and exits with code 8 instead.
 

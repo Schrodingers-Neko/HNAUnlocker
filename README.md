@@ -47,8 +47,8 @@
 | `--status-file <路径>` | 0.4.0 | 与 `--headless` 一起使用：持续更新 JSON 状态文件（完整路径） |
 | `--timeout <10–3600>` | 0.4.0 | 与 `--headless` 一起使用：从启动到帧率上限生效的最长秒数（默认 180） |
 | `--stop` | 0.4.0 | 停止正在运行的会话、还原游戏并关闭该实例；须单独使用 |
-| `--window-mode default\|fullscreen\|windowed` | 当前源码 | 启动时跟随游戏设置、全屏或窗口化 |
-| `--resolution default\|screen\|<width>x<height>` | 当前源码 | 启动时跟随游戏设置、使用主屏幕分辨率或指定固定分辨率 |
+| `--window-mode default\|fullscreen\|windowed` | 0.6.0 | 启动时跟随游戏设置、全屏或窗口化 |
+| `--resolution default\|screen\|<width>x<height>` | 0.6.0 | 启动时跟随游戏设置、使用主屏幕分辨率或指定固定分辨率 |
 
 `--version` 和 `--capabilities` 不需要管理员权限，不会启动界面，也不会访问游戏或设置。其余用法都需要已提升权限的进程：窗口模式在未提升时会弹出 UAC 提示；机器模式从不弹出提示，而是以退出代码 8 结束。
 
