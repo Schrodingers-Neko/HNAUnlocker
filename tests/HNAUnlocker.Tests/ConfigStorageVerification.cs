@@ -136,7 +136,7 @@ internal static class ConfigStorageVerification
             fixture.Write(fixture.Backup, """{"TargetFramerate":165}""");
             fixture.Write(fixture.Legacy, """{"TargetFramerate":240}""");
             var loaded = fixture.Storage.Load();
-            check(loaded.TargetFramerate == 480 && loaded.FovDelta == -60 &&
+            check(loaded.TargetFramerate == 240 && loaded.FovDelta == -60 &&
                   loaded.Language == "ja-JP" && loaded.GamePaths.Length == 0 &&
                   loaded.SafeAreaMode == MobileSafeAreaMode.Original &&
                   loaded.UpdateSource == UpdateSourcePreference.Auto &&
@@ -223,7 +223,7 @@ internal static class ConfigStorageVerification
         using (var fixture = new Fixture())
         {
             var config = new UnlockConfig { TargetFramerate = 999, Language = "ja", GamePaths = null };
-            check(fixture.Storage.Save(config) && fixture.Storage.Load().TargetFramerate == 480 &&
+            check(fixture.Storage.Save(config) && fixture.Storage.Load().TargetFramerate == 240 &&
                   config.Language == "ja-JP" && !File.Exists(fixture.Backup) &&
                   fixture.OnlyExpectedFiles(fixture.Primary),
                 "first save atomically creates normalized compatible JSON without a spurious backup or leftover temp");

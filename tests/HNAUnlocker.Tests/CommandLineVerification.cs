@@ -64,7 +64,7 @@ internal static class CommandLineVerification
             "option names are case-insensitive and accept --name=value");
 
         check(Parse("--fov", "1.239")?.Fov == 1.24, "FOV values round to two decimals like the window");
-        check(Parse("--fps", "10")?.Fps == 10 && Parse("--fps", "480")?.Fps == 480
+        check(Parse("--fps", "10")?.Fps == 10 && Parse("--fps", "240")?.Fps == 240
             && Parse("--fov", "-60")?.Fov == -60 && Parse("--fov", "60")?.Fov == 60,
             "range limits are inclusive");
         check(Parse("-h")?.ShowHelp == true && Parse("/?")?.ShowHelp == true && Parse("--help")?.ShowHelp == true,
@@ -84,7 +84,7 @@ internal static class CommandLineVerification
             (new[] { "--fps" }, "Cli.MissingValue", "a missing value at the end"),
             (new[] { "--fps", "--", "x" }, "Cli.MissingValue", "a value that is really the -- separator"),
             (new[] { "--fps", "9" }, "Cli.InvalidFps", "an FPS below 10"),
-            (new[] { "--fps", "481" }, "Cli.InvalidFps", "an FPS above 480"),
+            (new[] { "--fps", "241" }, "Cli.InvalidFps", "an FPS above 240"),
             (new[] { "--fps", "1.5" }, "Cli.InvalidFps", "a fractional FPS"),
             (new[] { "--fps", "abc" }, "Cli.InvalidFps", "a non-numeric FPS"),
             (new[] { "--fov", "61" }, "Cli.InvalidFov", "an FOV above 60"),
@@ -134,7 +134,7 @@ internal static class CommandLineVerification
             "different values, actions or game paths are not equivalent");
 
         var preset = CommandLineOptions.ForShortcut(999, -75.555, true);
-        check(preset.Action == CommandLineAction.Launch && preset.Fps == 480 && preset.Fov == -60
+        check(preset.Action == CommandLineAction.Launch && preset.Fps == 240 && preset.Fov == -60
             && preset.AntiFade == true && preset.GamePath == null && preset.ExitWithGame == null && !preset.Minimized,
             "shortcut presets clamp values and only describe launch, frame rate, FOV and anti-fade");
     }

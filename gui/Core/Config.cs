@@ -17,8 +17,8 @@ namespace HNAUnlocker.Core
     /// </summary>
     public sealed class UnlockConfig
     {
-        private const int FpsMin = 10;
-        private const int FpsMax = 480;
+        internal const int FpsMin = 10;
+        internal const int FpsMax = 240;
         private const double FovMin = -60.0;
         private const double FovMax = 60.0;
         private const double SafeAreaHorizontalDefault = 5.0;

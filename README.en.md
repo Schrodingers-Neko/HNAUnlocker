@@ -7,7 +7,7 @@
 
 [简体中文](README.md) · English
 
-An FPS unlocker for **Honkai: Nexus Anima** (`NexusAnima.exe`), adapted from [L1angYun/HSRUnlocker](https://github.com/L1angYun/HSRUnlocker) under GPL-3.0. Supports a 10–480 FPS cap, FOV adjustment, and character anti-fade.
+An FPS unlocker for **Honkai: Nexus Anima** (`NexusAnima.exe`), adapted from [L1angYun/HSRUnlocker](https://github.com/L1angYun/HSRUnlocker) under GPL-3.0. Supports a 10–240 FPS cap, FOV adjustment, and character anti-fade.
 
 ## Download and launch
 
@@ -19,7 +19,7 @@ Download the latest `HNAUnlocker-version-win-x64-Setup.exe` from [GitHub Release
 
 ## Features
 
-- **Frame rate & camera**: 10–480 FPS cap, FOV delta, and anti-fade (prevents character dithering at low camera angles and close distances), resolved dynamically without hardcoded version offsets.
+- **Frame rate & camera**: 10–240 FPS cap, FOV delta, and anti-fade (prevents character dithering at low camera angles and close distances), resolved dynamically without hardcoded version offsets.
 - **Display at launch**: Choose the window mode and resolution on Home. These settings apply when starting a new game process. Use the game's resolution, the primary screen's current resolution, or a supported fixed mode. If the fixed mode is unavailable, the launch uses the primary screen's current resolution.
 - **Mobile UI (disabled)**: Launch support is retained for future game builds, with the UI toggle disabled while the `0.75.x` PC beta lacks `CloudGame` / `CloudInput`.
 - **Command line & desktop shortcuts**: Start the tool with options such as `HNAUnlocker.exe --launch --fps 144 --anti-fade on`. Values apply to that run only and never change saved settings; `--help` lists every option, and anything after `--` is passed to `NexusAnima.exe` when the tool launches it. If the tool is already open, the options are handed to that window. **Create desktop shortcut** on Home saves the current frame rate, FOV, anti-fade, window mode, and resolution as a shortcut and skips it if an identical one exists; each shortcut launch asks for administrator permission. Launchers can also run it headless and read a status file; see [Command line](#command-line).
@@ -33,7 +33,7 @@ All options are case-insensitive and accept `--name value` or `--name=value`. An
 |---|---|---|
 | `--launch` | 0.3.0 | Launch the game and unlock it (connects if it is already running) |
 | `--attach` | 0.3.0 | Connect to a running game |
-| `--fps <10–480>` | 0.3.0 | Frame rate cap |
+| `--fps <10–240>` | 0.3.0 | Frame rate cap |
 | `--fov <-60–60>` | 0.3.0 | FOV adjustment in degrees (decimals and exponents such as `1e-05` accepted) |
 | `--anti-fade on\|off` | 0.3.0 | Prevent character fading |
 | `--exit-with-game on\|off` | 0.3.0 | Close the tool when the game exits |

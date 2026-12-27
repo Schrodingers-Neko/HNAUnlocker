@@ -27,7 +27,7 @@ All runtime hooks and addresses are resolved **dynamically** from the on-disk PE
    - **Setter** (Unity 2022.3): `89 0D <disp32>` (`mov [rip+disp32], ecx`) followed by `E9` (`jmp`) or `C3` (`ret`).
    - **Getter**: `8B 05 <disp32>` (`mov eax, [rip+disp32]`) followed by `C3` (`ret`).
 3. Both accessors must resolve to the exact same writable 4-byte static inside `UnityPlayer.dll`.
-4. `UnlockSession` writes the clamped target FPS (`10–480`) to that static via `WriteProcessMemory`, verifies readback, and re-checks every `200 ms` to reapply if the game resets the cap. On stop/exit, the original value is restored.
+4. `UnlockSession` writes the clamped target FPS (`10–240`) to that static via `WriteProcessMemory`, verifies readback, and re-checks every `200 ms` to reapply if the game resets the cap. On stop/exit, the original value is restored.
 
 ---
 

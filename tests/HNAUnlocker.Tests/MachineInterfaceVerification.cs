@@ -65,7 +65,7 @@ internal static class MachineInterfaceVerification
                 .Any(o => o.GetProperty("name").GetString() == name && o.GetProperty("since").GetString() == "0.3.0")),
             "every 0.3.0 option is still offered");
         JsonElement fps = root.GetProperty("options").EnumerateArray().First(o => o.GetProperty("name").GetString() == "--fps");
-        check(fps.GetProperty("value").GetString() == "integer" && fps.GetProperty("min").GetDouble() == 10 && fps.GetProperty("max").GetDouble() == 480,
+        check(fps.GetProperty("value").GetString() == "integer" && fps.GetProperty("min").GetDouble() == 10 && fps.GetProperty("max").GetDouble() == 240,
             "value options carry their kind and range");
         check(root.GetProperty("exitCodes").EnumerateObject().Select(p => (int.Parse(p.Name), p.Value.GetString()))
                 .SequenceEqual(ExitCodes.Names.Select(p => (p.Key, p.Value)))

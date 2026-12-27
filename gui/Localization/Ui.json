@@ -294,10 +294,10 @@
     "ko-KR": "목표 프레임 레이트 값"
   },
   "Ui.FpsSliderTip": {
-    "zh-CN": "目标帧率 10 至 480；游戏重设上限时自动恢复",
-    "en-US": "Target frame rate from 10 to 480; automatically reapplied when the game resets its limit.",
-    "ja-JP": "目標フレームレートは 10～480。ゲームが上限をリセットすると、自動的に再適用します。",
-    "ko-KR": "목표 프레임 레이트는 10~480입니다. 게임에서 제한을 초기화하면 자동으로 다시 적용합니다."
+    "zh-CN": "目标帧率 10 至 240；游戏重设上限时自动恢复",
+    "en-US": "Target frame rate from 10 to 240; automatically reapplied when the game resets its limit.",
+    "ja-JP": "目標フレームレートは 10～240。ゲームが上限をリセットすると、自動的に再適用します。",
+    "ko-KR": "목표 프레임 레이트는 10~240입니다. 게임에서 제한을 초기화하면 자동으로 다시 적용합니다."
   },
   "Ui.FpsBoxTip": {
     "zh-CN": "目标帧率，单位为 FPS",

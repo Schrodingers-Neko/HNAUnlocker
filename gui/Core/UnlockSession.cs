@@ -204,7 +204,7 @@ namespace HNAUnlocker.Core
                     transfer => Diagnostics.AddTransfer(DiagnosticStep.ResolveFrameCap, transfer));
                 CapRva = cap.Rva; CapAddress = _build.UnityBase + cap.Rva;
                 OriginalValue = cap.LiveValue;
-                AppliedValue = Math.Clamp(Config.TargetFramerate, 10, 480);
+                AppliedValue = Math.Clamp(Config.TargetFramerate, UnlockConfig.FpsMin, UnlockConfig.FpsMax);
                 phase = DiagnosticStep.InitialWrite;
                 _capCleanupDiagnostic = null;
                 var initialWrite = _proc.TryWriteInt32(CapAddress, AppliedValue);
@@ -232,7 +232,7 @@ namespace HNAUnlocker.Core
                     ProcessFov();
                     ReadFovStatistics();
                     ProcessAntiFade();
-                    int desired = Math.Clamp(Config.TargetFramerate, 10, 480);
+                    int desired = Math.Clamp(Config.TargetFramerate, UnlockConfig.FpsMin, UnlockConfig.FpsMax);
                     var monitorRead = _proc.TryReadInt32(CapAddress, out int current);
                     if (!monitorRead.Succeeded)
                     {
@@ -441,7 +441,7 @@ namespace HNAUnlocker.Core
         /// <summary>After a reopen, confirm each patch is still in place; re-apply only what is missing.</summary>
         private void VerifyAfterReopen()
         {
-            int desired = Math.Clamp(Config.TargetFramerate, 10, 480);
+            int desired = Math.Clamp(Config.TargetFramerate, UnlockConfig.FpsMin, UnlockConfig.FpsMax);
             if (_capWritten && _proc.TryReadInt32(CapAddress, out int cap).Succeeded && cap != desired)
             {
                 if (_proc.TryWriteInt32(CapAddress, desired).Succeeded)

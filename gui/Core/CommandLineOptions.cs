@@ -49,7 +49,7 @@ namespace HNAUnlocker.Core
     /// </summary>
     public sealed class CommandLineOptions
     {
-        public const int FpsMin = 10, FpsMax = 480;
+        public const int FpsMin = UnlockConfig.FpsMin, FpsMax = UnlockConfig.FpsMax;
         public const double FovMin = -60, FovMax = 60;
         public const int TimeoutMin = 10, TimeoutMax = 3600, DefaultTimeoutSeconds = 180;
         internal const int MaxArguments = 128;

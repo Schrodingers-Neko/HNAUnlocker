@@ -15,9 +15,9 @@ namespace HNAUnlocker
     /// </summary>
     public sealed partial class MainWindow : Window
     {
-        private const int FpsMin = 10;
-        private const int FpsMax = 480;
-        private static readonly int[] FpsPresets = { 60, 120, 144, 165, 240, 420 };
+        private const int FpsMin = UnlockConfig.FpsMin;
+        private const int FpsMax = UnlockConfig.FpsMax;
+        private static readonly int[] FpsPresets = { 60, 120, 144, 165, 240 };
 
         private readonly UnlockConfig _config;
         private UnlockSession _session;
