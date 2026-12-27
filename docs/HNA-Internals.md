@@ -104,13 +104,13 @@ CachedRendererDitherController::SetDither(this, int kind, float alpha)
 
 ---
 
-## 4. Mobile UI (Dormant in `0.75.x`)
+## 4. Mobile UI (Dormant in `0.75`)
 
 `MobileGameLauncher.cs` and `MobileLaunchSettings.cs` are ported to HNA's registry namespace and kept in the codebase for future releases, with the UI toggle disabled:
 
 - **Registry Root**: `HKCU\SOFTWARE\miHoYo\ABC`
 - **Launch Mechanism**: `WindowsEditor (7)` platform override + `-is_cloud 1 -platform_type CLOUD_WEB_TOUCH`
-- **Why disabled**: The `0.75.x` PC beta build of `NexusAnima.exe` does not ship the `CloudGame` / `CloudInput` assemblies required for touch/mobile UI mode.
+- **Observed behavior.** The 0.75 PC beta starts normally with `-is_cloud 1 -platform_type CLOUD_WEB_TOUCH`, both with and without the platform override. Touch controls do not appear. The cause is unknown.
 
 ---
 
